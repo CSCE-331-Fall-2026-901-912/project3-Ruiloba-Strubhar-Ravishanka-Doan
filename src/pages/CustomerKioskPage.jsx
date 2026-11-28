@@ -221,16 +221,6 @@ export default function CustomerKioskPage({ isHighContrast, setIsHighContrast, f
     );
   }
 
-  const recommendations = {
-    hot: ['Mango Green Tea', 'Passion Fruit Green Tea', 'Rosehip Lemonade'],
-    cold: ['Hot Chocolate', 'Kung Fu Milk Tea', 'Earl Grey Black Tea'],
-    rainy: ['Kung Fu Milk Tea', 'Coconut Milk Tea', 'Hot Chocolate'],
-    mild: ['Berry Lemonade', 'Mango Cream', 'Taro Slush'],
-  };
-  const recommendedDrink = (recommendations[weather.kind] || recommendations.mild)
-    .map(name => drinks.find(drink => drink.item_name?.toLowerCase() === name.toLowerCase()))
-    .find(Boolean) || drinks[0];
-
   const itemsWithUnitPrice = order.items.map(item => ({
     ...item,
     unitPrice: order.unitPrice(item),
@@ -325,27 +315,6 @@ export default function CustomerKioskPage({ isHighContrast, setIsHighContrast, f
           <p className="pg-eyebrow" style={isHighContrast ? { color: '#ffb3df', fontWeight: '900' } : {}}>A LITTLE PICK-ME-UP</p>
           <h1 style={isHighContrast ? { color: '#ffffff', fontWeight: '950' } : {}}>Hi there, boba lover!</h1>
           <p style={isHighContrast ? { color: '#ffffff', fontWeight: '700' } : {}}>Choose your favorites. We'll make them fresh.</p>
-        </div>
-        <div className="pg-brand">
-          <img src="/pearl-garden-cup.png" alt="Pearl Garden floral cup" />
-          <strong style={isHighContrast ? { color: '#ffffff', fontWeight: '900' } : {}}>Pearl<br />Garden</strong>
-        </div>
-        <div className="pg-weather">
-          <span style={isHighContrast ? { color: '#ffffff', fontWeight: '700' } : {}}>{weather.text}</span>
-          <span className="pg-cloud" aria-hidden="true">{weather.icon}</span>
-          {recommendedDrink && (
-            <button
-              type="button"
-              className="pg-weather-recommend"
-              onClick={() => {
-                setEditingItem(null);
-                setSelected(recommendedDrink);
-              }}
-              aria-label={`Customize recommended drink ${recommendedDrink.item_name}`}
-            >
-              Try {recommendedDrink.item_name} <span aria-hidden="true">♡</span>
-            </button>
-          )}
         </div>
       </header>
 

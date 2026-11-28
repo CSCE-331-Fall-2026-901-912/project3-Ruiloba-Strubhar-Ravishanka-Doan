@@ -55,10 +55,10 @@
   border: 3px solid #d5b5df;
   border-radius: 30px;
   background: linear-gradient(115deg, #f9eef6, #f2e9f5);
-  min-height: 215px;
+  min-height: 150px;
   padding: 22px 32px;
   display: grid;
-  grid-template-columns: 1.25fr .85fr 1fr;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
   gap: 20px
 }
@@ -926,3 +926,5 @@
 .pg-kiosk.high-contrast .pg-weather-pick-bottom button { background: white; color: #120024; border: 2px solid #ffb3df; }
 @media (max-width: 1000px) { .pg-weather-picks-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .pg-weather-picks { padding: 16px; } .pg-weather-picks-heading { align-items: flex-start; flex-direction: column; } .pg-weather-picks-grid { grid-template-columns: 1fr; } }
+
+.pg-kiosk .pg-hero { grid-template-columns: minmax(0, 1fr); }
