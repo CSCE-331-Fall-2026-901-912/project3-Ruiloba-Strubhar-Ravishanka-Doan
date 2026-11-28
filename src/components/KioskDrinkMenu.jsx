@@ -11,7 +11,7 @@ const drinkColors = {
   17: '#a54d70', 18: '#a77445', 26: '#f1b24e', 27: '#e69c48',
   28: '#8e5b40', 29: '#e5a73f'
 };
-function DrinkCup({ drink }) {
+export function DrinkCup({ drink }) {
   const color = drinkColors[Number(drink.itemid)] || '#c49bd0';
   return <svg className="pg-colored-cup" viewBox="0 0 70 110" width="62" height="105" aria-hidden="true" focusable="false">
     <path d="M13 27 H57 L52 98 Q35 104 18 98 Z" fill="#fff9fc" stroke="#765c81" strokeWidth="2.5" />

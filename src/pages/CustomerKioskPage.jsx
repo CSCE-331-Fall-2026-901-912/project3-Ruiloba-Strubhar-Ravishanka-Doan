@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import KioskDrinkMenu from '../components/KioskDrinkMenu.jsx';
+import WeatherRecommendations from '../components/WeatherRecommendations.jsx';
 import useKioskOrder from '../hooks/useKioskOrder.js';
 import KioskCustomizeModal from '../components/KioskCustomizeModal.jsx';
 import KioskTicket from '../components/KioskTicket.jsx';
@@ -56,7 +57,7 @@ export default function CustomerKioskPage({ isHighContrast, setIsHighContrast, f
   const [category, setCategory] = useState('All drinks');
   const [selected, setSelected] = useState(null);
   const [editingItem, setEditingItem] = useState(null);
-  const [weather, setWeather] = useState({ text: 'A lovely day for boba!', icon: '🧋', kind: 'mild' });
+  const [weather, setWeather] = useState({ text: 'A lovely day for boba!', icon: '🧋', kind: 'mild', temperature: null });
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -109,9 +110,9 @@ export default function CustomerKioskPage({ isHighContrast, setIsHighContrast, f
         const rainy = [51, 53, 55, 61, 63, 65, 80, 81, 82, 95, 96, 99].includes(code);
         const kind = rainy ? 'rainy' : temp >= 85 ? 'hot' : temp <= 55 ? 'cold' : 'mild';
         const icons = { rainy: '🌧️', hot: '☀️', cold: '☕', mild: '🌤️' };
-        setWeather({ text: `${Math.round(temp)}°F outside`, icon: icons[kind], kind });
+        setWeather({ text: `${Math.round(temp)}°F outside`, icon: icons[kind], kind, temperature: temp });
       } catch (error) {
-        if (error.name !== 'AbortError') setWeather({ text: 'A lovely day for boba!', icon: '🧋', kind: 'mild' });
+        if (error.name !== 'AbortError') setWeather({ text: 'A lovely day for boba!', icon: '🧋', kind: 'mild', temperature: null });
       }
     };
     const fallback = () => loadWeather(30.62798, -96.33441);
@@ -410,6 +411,7 @@ export default function CustomerKioskPage({ isHighContrast, setIsHighContrast, f
 
       {/* Point Bar (0 - 1000) and Collapsible Discounts Box above Menu & Ticket */}
       <RewardsBarAndInfo isHighContrast={isHighContrast} />
+      <WeatherRecommendations drinks={drinks} weather={weather} loading={loading} isHighContrast={isHighContrast} fontScale={fontScale} onSelect={drink => { setEditingItem(null); setSelected(drink); }} />
 
       <div className="pg-layout">
         <section className="pg-menu-panel">
