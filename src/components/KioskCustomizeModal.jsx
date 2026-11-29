@@ -1,7 +1,7 @@
 import DrinkAnimation from './DrinkAnimation.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 
-export default function KioskCustomizeModal({ drink, toppings, onClose, onAdd, editingItem = null }) {
+export default function KioskCustomizeModal({ drink, toppings, onClose, onAdd, editingItem = null, isHighContrast = false }) {
   const initialIds = editingItem?.toppingIds
     ? editingItem.toppingIds.map(String)
     : (editingItem?.toppingId != null ? [String(editingItem.toppingId)] : []);
@@ -78,20 +78,26 @@ export default function KioskCustomizeModal({ drink, toppings, onClose, onAdd, e
         <div className="pg-customize-layout">
           <div className="pg-customize-preview"><DrinkAnimation baseDrink={drink} toppings={selectedToppings} size={size} sealing={sealing} /></div>
           <div className="pg-customize-controls">
+        <p className="pg-muted pg-drink-description" style={isHighContrast ? { color: '#ffffff', fontWeight: '700' } : {}}>{drink.description?.trim() || 'Freshly made and ready to customize.'}</p>
         <div style={{ marginBottom: "20px" }}>
           <span id="pg-toppings-label" className="pg-label-heading" style={{ display: "block", marginBottom: "8px", fontSize: "14px", fontWeight: "600" }}>Toppings</span>
           <div role="group" aria-labelledby="pg-toppings-label" className="pg-toppings-list-box" style={{ display: "flex", flexDirection: "column", gap: "8px", maxHeight: "180px", overflowY: "auto", WebkitOverflowScrolling: "touch", touchAction: "pan-y", border: "1px solid #d5b5e4", borderRadius: "10px", padding: "12px" }}>
             {toppings.map(item => {
               const itemIdStr = String(item.itemid);
               return (
-                <label key={item.itemid} className="pg-customize-label" style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "14px", cursor: "pointer" }}>
-                  <input
-                    type="checkbox"
-                    checked={selectedToppingIds.includes(itemIdStr)}
-                    onChange={() => toggleTopping(itemIdStr)}
-                    aria-label={`${item.item_name} (+${Number(item.item_cost).toFixed(2)})`}
-                  />
-                  <span>{item.item_name} (+${Number(item.item_cost).toFixed(2)})</span>
+                <label key={item.itemid} className="pg-customize-label" style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "14px", cursor: "pointer" }}>
+                  <span style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                    <input
+                      type="checkbox"
+                      checked={selectedToppingIds.includes(itemIdStr)}
+                      onChange={() => toggleTopping(itemIdStr)}
+                      aria-label={`${item.item_name} (+${Number(item.item_cost).toFixed(2)})`}
+                    />
+                    <span>{item.item_name} (+${Number(item.item_cost).toFixed(2)})</span>
+                  </span>
+                  <small className="pg-topping-description" style={isHighContrast ? { color: '#ffffff', fontWeight: '700', marginLeft: "28px" } : { marginLeft: "28px" }}>
+                    {item.description?.trim() || 'A tasty topping for your drink.'}
+                  </small>
                 </label>
               );
             })}
