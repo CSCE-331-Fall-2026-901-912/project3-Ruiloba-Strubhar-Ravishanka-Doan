@@ -220,6 +220,13 @@ html:has(.pg-kiosk.high-contrast) {
     color: #ffb3df !important;
     font-weight: 900 !important;
 }
+.pg-kiosk.high-contrast .pg-drink-description,
+.pg-kiosk.high-contrast .pg-topping-description,
+.pg-kiosk.high-contrast .pg-drink-description *,
+.pg-kiosk.high-contrast .pg-topping-description * {
+    color: #ffffff !important;
+    font-weight: 700 !important;
+}
 
 /* 2. Change ONLY the item titles on the current checkout ticket to be bold (keeping text white) */
 .pg-kiosk.high-contrast .pg-ticket-item-heading strong {
