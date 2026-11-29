@@ -7,12 +7,8 @@
 }
 
 /* Clear out the remaining bright white background gutters seen on the outer sides of the screen wrapper */
-body,
-html,
-:root,
-[class*="wrapper"],
-[class*="container-root"] {
-    background-color: #120024 !important;
+body:has(.pg-kiosk.high-contrast),
+html:has(.pg-kiosk.high-contrast) {
     background: #120024 !important;
 }
 
@@ -421,4 +417,73 @@ html,
     font-weight: 950 !important;
     font-size: 1.2rem !important;
     border-radius: 8px !important;
+}
+.pg-kiosk.high-contrast .pg-weather-picks,
+.pg-kiosk.high-contrast .pg-weather-pick {
+    background: #1e003a !important;
+    color: #ffffff !important;
+    border: 3px solid #ffffff !important;
+}
+
+.pg-kiosk.high-contrast .pg-weather-pick-visual {
+    background: #120024 !important;
+    border-bottom: 2px solid #ffffff !important;
+}
+
+.pg-kiosk.high-contrast .pg-weather-picks-heading h2,
+.pg-kiosk.high-contrast .pg-weather-picks-heading p,
+.pg-kiosk.high-contrast .pg-weather-pick-body h3,
+.pg-kiosk.high-contrast .pg-weather-pick-description,
+.pg-kiosk.high-contrast .pg-weather-pick-bottom strong {
+    color: #ffffff !important;
+}
+
+.pg-kiosk.high-contrast .pg-weather-pick-tag,
+.pg-kiosk.high-contrast .pg-weather-picks-count,
+.pg-kiosk.high-contrast .pg-weather-pick-tag span,
+.pg-kiosk.high-contrast .pg-weather-picks-count span {
+    background: #ffffff !important;
+    color: #120024 !important;
+    font-weight: 900 !important;
+}
+
+.pg-kiosk.high-contrast .pg-weather-pick-bottom button {
+    background: #ffffff !important;
+    color: #120024 !important;
+    border: 3px solid #ffb3df !important;
+    min-height: 44px;
+    min-width: 44px;
+}
+
+.pg-kiosk.high-contrast .pg-weather-pick-bottom button span,
+.pg-kiosk.high-contrast button.active span,
+.pg-kiosk.high-contrast button[aria-pressed="true"] span,
+.pg-kiosk.high-contrast button[aria-selected="true"] span,
+.pg-rewards-auth-modal.high-contrast button.active span {
+    color: #120024 !important;
+}
+
+.pg-kiosk.high-contrast :is(button, a, input, select, textarea, [role="button"]):focus-visible,
+.pg-rewards-auth-modal.high-contrast :is(button, a, input, select, textarea, [role="button"]):focus-visible,
+.pg-use-rewards-modal.high-contrast :is(button, a, input, select, textarea, [role="button"]):focus-visible,
+.pg-a11y-controls.high-contrast button:focus-visible {
+    outline: 4px solid #ffb3df !important;
+    outline-offset: 4px !important;
+    box-shadow: 0 0 0 2px #120024 !important;
+}
+
+.pg-kiosk.high-contrast :is(button, input, select, textarea):disabled {
+    opacity: 0.65;
+    cursor: not-allowed !important;
+}
+
+@media (forced-colors: active) {
+    .pg-kiosk .pg-weather-pick,
+    .pg-kiosk .pg-weather-picks {
+        border: 2px solid CanvasText;
+        forced-color-adjust: auto;
+    }
+    .pg-kiosk .pg-weather-pick-bottom button:focus-visible {
+        outline: 3px solid Highlight !important;
+    }
 }
