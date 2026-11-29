@@ -78,7 +78,7 @@ export default function KioskCustomizeModal({ drink, toppings, onClose, onAdd, e
         <div className="pg-customize-layout">
           <div className="pg-customize-preview"><DrinkAnimation baseDrink={drink} toppings={selectedToppings} size={size} sealing={sealing} /></div>
           <div className="pg-customize-controls">
-        <p className="pg-muted pg-drink-description" style={isHighContrast ? { color: '#ffffff', fontWeight: '700' } : {}}>{drink.description?.trim() || 'Freshly made and ready to customize.'}</p>
+        <p className="pg-muted" style={isHighContrast ? { color: '#ffffff', fontWeight: '700' } : {}}>{drink.description?.trim() || 'Freshly made and ready to customize.'}</p>
         <div style={{ marginBottom: "20px" }}>
           <span id="pg-toppings-label" className="pg-label-heading" style={{ display: "block", marginBottom: "8px", fontSize: "14px", fontWeight: "600" }}>Toppings</span>
           <div role="group" aria-labelledby="pg-toppings-label" className="pg-toppings-list-box" style={{ display: "flex", flexDirection: "column", gap: "8px", maxHeight: "180px", overflowY: "auto", WebkitOverflowScrolling: "touch", touchAction: "pan-y", border: "1px solid #d5b5e4", borderRadius: "10px", padding: "12px" }}>
