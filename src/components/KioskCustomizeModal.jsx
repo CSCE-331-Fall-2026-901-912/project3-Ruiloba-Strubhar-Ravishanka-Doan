@@ -2,7 +2,7 @@ import { menuTemperature, initialTemperature } from '../utils/drinkOptions.js';
 import DrinkAnimation from './DrinkAnimation.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 
-export default function KioskCustomizeModal({ drink, toppings, onClose, onAdd, editingItem = null, isHighContrast = false }) {
+export default function KioskCustomizeModal({ drink, toppings, onClose, onAdd, editingItem = null }) {
   const initialIds = editingItem?.toppingIds
     ? editingItem.toppingIds.map(String)
     : (editingItem?.toppingId != null ? [String(editingItem.toppingId)] : []);
@@ -12,7 +12,8 @@ export default function KioskCustomizeModal({ drink, toppings, onClose, onAdd, e
   const allowedTemperature = menuTemperature(drink.temperature);
   const [temperature, setTemperature] = useState(editingItem?.temperature ?? initialTemperature(drink.temperature));
   const [iceLevel, setIceLevel] = useState(editingItem?.iceLevel ?? 'Regular');
-  const [sweetnessLevel, setSweetnessLevel] = useState(editingItem?.sweetnessLevel ?? 100);
+  const [sweetnessLevel, setSweetnessLevel] = useState(Math.max(0, Math.min(100, Math.round((editingItem?.sweetnessLevel ?? 100) / 20) * 20)));
+  const [descriptionTopping, setDescriptionTopping] = useState(null);
   const [sealing, setSealing] = useState(false);
   const sealTimer = useRef(null);
 
@@ -21,10 +22,10 @@ export default function KioskCustomizeModal({ drink, toppings, onClose, onAdd, e
 
   useEffect(() => {
     closeRef.current?.focus();
-    const handleKey = event => { if (event.key === 'Escape') onClose(); };
+    const handleKey = event => { if (event.key === 'Escape') { if (descriptionTopping) setDescriptionTopping(null); else onClose(); } };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [onClose]);
+  }, [onClose, descriptionTopping]);
 
   useEffect(() => () => clearTimeout(sealTimer.current), []);
 
@@ -81,47 +82,46 @@ export default function KioskCustomizeModal({ drink, toppings, onClose, onAdd, e
         <p className="pg-muted">Base price ${Number(drink.item_cost).toFixed(2)}</p>
 
         <div className="pg-customize-layout">
-          <div className="pg-customize-preview"><DrinkAnimation baseDrink={drink} toppings={selectedToppings} size={size} sealing={sealing} /></div>
+          <div className="pg-customize-preview">
+            <DrinkAnimation baseDrink={drink} toppings={selectedToppings} size={size} sealing={sealing} temperature={temperature} iceLevel={iceLevel} />
+            <div className="pg-drink-options">
+              {allowedTemperature === 'User Preference' && <div className="pg-option-field">
+                <label htmlFor="pg-temperature">Temperature</label>
+                <select id="pg-temperature" value={temperature} onChange={event => setTemperature(event.target.value)}><option value="Iced">Iced</option><option value="Hot">Hot</option></select>
+              </div>}
+              {temperature === 'Iced' && <fieldset className="pg-ice-field">
+                <legend>Ice level</legend>
+                <div className="pg-ice-options">{['None', 'Less', 'Regular', 'More'].map(level => <label key={level}><input type="radio" name="pg-ice" value={level} checked={iceLevel === level} onChange={() => setIceLevel(level)} />{level}</label>)}</div>
+              </fieldset>}
+              <div className="pg-option-field">
+                <label htmlFor="pg-sweetness">Sweetness: <output htmlFor="pg-sweetness">{sweetnessLevel}%</output></label>
+                <input id="pg-sweetness" type="range" min="0" max="100" step="20" value={sweetnessLevel} onChange={event => setSweetnessLevel(Number(event.target.value))} />
+                <div className="pg-range-ends"><span>0%</span><span>20%</span><span>40%</span><span>60%</span><span>80%</span><span>100%</span></div>
+              </div>
+            </div>
+          </div>
           <div className="pg-customize-controls">
-        <p className="pg-muted" style={isHighContrast ? { color: '#ffffff', fontWeight: '700' } : {}}>{drink.description?.trim() || 'Freshly made and ready to customize.'}</p>
+            {drink.description && <p className="pg-right-description">{drink.description}</p>}
         <div style={{ marginBottom: "20px" }}>
           <span id="pg-toppings-label" className="pg-label-heading" style={{ display: "block", marginBottom: "8px", fontSize: "14px", fontWeight: "600" }}>Toppings</span>
           <div role="group" aria-labelledby="pg-toppings-label" className="pg-toppings-list-box" style={{ display: "flex", flexDirection: "column", gap: "8px", maxHeight: "180px", overflowY: "auto", WebkitOverflowScrolling: "touch", touchAction: "pan-y", border: "1px solid #d5b5e4", borderRadius: "10px", padding: "12px" }}>
             {toppings.map(item => {
               const itemIdStr = String(item.itemid);
               return (
-                <label key={item.itemid} className="pg-customize-label" style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "14px", cursor: "pointer" }}>
-                  <span style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                    <input
-                      type="checkbox"
-                      checked={selectedToppingIds.includes(itemIdStr)}
-                      onChange={() => toggleTopping(itemIdStr)}
-                      aria-label={`${item.item_name} (+${Number(item.item_cost).toFixed(2)})`}
-                    />
-                    <span>{item.item_name} (+${Number(item.item_cost).toFixed(2)})</span>
-                  </span>
-                  <small className="pg-topping-description" style={isHighContrast ? { color: '#ffffff', fontWeight: '700', marginLeft: "28px" } : { marginLeft: "28px" }}>
-                    {item.description?.trim() || 'A tasty topping for your drink.'}
-                  </small>
+                <div key={item.itemid} className="pg-topping-row">
+                <label className="pg-customize-label" style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "14px", cursor: "pointer" }}>
+                  <input
+                    type="checkbox"
+                    checked={selectedToppingIds.includes(itemIdStr)}
+                    onChange={() => toggleTopping(itemIdStr)}
+                    aria-label={`${item.item_name} (+${Number(item.item_cost).toFixed(2)})`}
+                  />
+                  <span>{item.item_name} (+${Number(item.item_cost).toFixed(2)})</span>
                 </label>
+                {item.description && <button type="button" className="pg-topping-info" aria-label={`Details about ${item.item_name}`} title={`Details about ${item.item_name}`} onClick={() => setDescriptionTopping(item)}>Details</button>}
+              </div>
               );
             })}
-          </div>
-        </div>
-
-        <div className="pg-drink-options">
-          {allowedTemperature === 'User Preference' && <div className="pg-option-field">
-            <label htmlFor="pg-temperature">Temperature</label>
-            <select id="pg-temperature" value={temperature} onChange={event => setTemperature(event.target.value)}><option value="Iced">Iced</option><option value="Hot">Hot</option></select>
-          </div>}
-          {temperature === 'Iced' && <fieldset className="pg-ice-field">
-            <legend>Ice level</legend>
-            <div className="pg-ice-options">{['None', 'Less', 'Regular', 'More'].map(level => <label key={level}><input type="radio" name="pg-ice" value={level} checked={iceLevel === level} onChange={() => setIceLevel(level)} />{level}</label>)}</div>
-          </fieldset>}
-          <div className="pg-option-field">
-            <label htmlFor="pg-sweetness">Sweetness: <output htmlFor="pg-sweetness">{sweetnessLevel}%</output></label>
-            <input id="pg-sweetness" type="range" min="0" max="100" step="5" value={sweetnessLevel} onChange={event => setSweetnessLevel(Number(event.target.value))} />
-            <div className="pg-range-ends"><span>0%</span><span>100%</span></div>
           </div>
         </div>
 
@@ -197,6 +197,13 @@ export default function KioskCustomizeModal({ drink, toppings, onClose, onAdd, e
         </button>
           </div>
         </div>
+        {descriptionTopping && <div className="pg-info-overlay" onMouseDown={event => { if (event.target === event.currentTarget) setDescriptionTopping(null); }}>
+          <section className="pg-info-dialog" role="dialog" aria-modal="true" aria-labelledby="pg-info-title" aria-describedby="pg-info-description">
+            <button type="button" className="pg-info-close" aria-label="Close topping description" onClick={() => setDescriptionTopping(null)}>×</button>
+            <h3 id="pg-info-title">{descriptionTopping.item_name}</h3>
+            <p id="pg-info-description">{descriptionTopping.description}</p>
+          </section>
+        </div>}
       </section>
     </div>
   );

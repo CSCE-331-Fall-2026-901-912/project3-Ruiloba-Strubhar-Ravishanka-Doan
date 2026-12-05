@@ -24,7 +24,7 @@ function drinkColor(name = '') {
 }
 
 /** Pass a stable drink identifier and an array of selected toppings. */
-export default function DrinkAnimation({ baseDrink, toppings = [], color, logo = 'PEARL GARDEN', size = 'M', sealing = false }) {
+export default function DrinkAnimation({ baseDrink, toppings = [], color, logo = 'PEARL GARDEN', size = 'M', sealing = false, temperature = 'Iced', iceLevel = 'Regular' }) {
   const [stage, setStage] = useState('idle');
   const [pourKey, setPourKey] = useState(0);
   const [toppingKey, setToppingKey] = useState(0);
@@ -67,6 +67,12 @@ export default function DrinkAnimation({ baseDrink, toppings = [], color, logo =
     return () => clearTimeout(timeout);
   }, [selectedKey, baseId]);
 
+  const [iceAnimationKey, setIceAnimationKey] = useState(0);
+  useEffect(() => { setIceAnimationKey(key => key + 1); }, [iceLevel, temperature, baseId]);
+  const visibleIce = temperature === 'Iced' && iceLevel !== 'None';
+  const iceCount = iceLevel === 'Less' ? 3 : iceLevel === 'More' ? 10 : 6;
+  const iceSize = iceLevel === 'Less' ? 6 : iceLevel === 'More' ? 12 : 9;
+  const icePositions = [[137,169],[163,179],[192,166],[214,184],[151,200],[183,203],[130,221],[207,223],[167,236],[191,249]];
   const hasBoba = selected.length > 0;
   const fill = color || DRINK_COLORS_BY_ID[Number(baseDrink?.itemid ?? baseDrink?.id)] || (typeof baseDrink === 'object' ? '#c49bd0' : drinkColor(baseName));
   const filled = stage === 'pour' || stage === 'ready';
@@ -85,6 +91,7 @@ export default function DrinkAnimation({ baseDrink, toppings = [], color, logo =
           <g clipPath="url(#pg-cup-interior)">
             <rect className={`pg-liquid ${filled ? 'pg-filled' : ''}`} x="99" y="153" width="145" height="210" fill={fill}/>
             <rect className={`pg-liquid pg-shading ${filled ? 'pg-filled' : ''}`} x="99" y="153" width="145" height="210" fill="url(#pg-liquid-shade)" />
+            {visibleIce && filled && <g key={`ice-${iceAnimationKey}`} className="pg-ice-cubes" aria-hidden="true">{icePositions.slice(0, iceCount).map(([x,y], i) => <g key={i} className="pg-ice-cube" style={{animationDelay: `${i * 95}ms`}}><rect x={x - iceSize/2} y={y - iceSize/2} width={iceSize} height={iceSize} rx="2" fill="#e0f7ff" fillOpacity=".82" stroke="#609bb9" strokeWidth="1.5" transform={`rotate(${i % 2 ? 17 : -14} ${x} ${y})`}/><path d={`M${x-iceSize/4} ${y-iceSize/4} l${iceSize/4} -1`} stroke="white" strokeWidth="1.5"/></g>)}</g>}
             {hasBoba && filled && <g className="pg-settled-pearls">{pearls.map(([x,y,r],i) => <g key={i}><circle cx={x} cy={y} r={r} fill="#272021"/><circle cx={x-2} cy={y-2} r={r*.25} fill="#fff" opacity=".3"/></g>)}</g>}
           </g>
           <path d="M101 128 L239 128 L223 353 Q170 371 117 353 Z" fill="url(#pg-glass)" stroke="#b9a9a0" strokeWidth="2.5" />

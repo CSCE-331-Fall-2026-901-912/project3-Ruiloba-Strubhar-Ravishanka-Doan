@@ -220,13 +220,6 @@ html:has(.pg-kiosk.high-contrast) {
     color: #ffb3df !important;
     font-weight: 900 !important;
 }
-.pg-kiosk.high-contrast .pg-drink-description,
-.pg-kiosk.high-contrast .pg-topping-description,
-.pg-kiosk.high-contrast .pg-drink-description *,
-.pg-kiosk.high-contrast .pg-topping-description * {
-    color: #ffffff !important;
-    font-weight: 700 !important;
-}
 
 /* 2. Change ONLY the item titles on the current checkout ticket to be bold (keeping text white) */
 .pg-kiosk.high-contrast .pg-ticket-item-heading strong {
@@ -500,3 +493,14 @@ html:has(.pg-kiosk.high-contrast) {
 .pg-kiosk.high-contrast .pg-drink-options input[type=range]{accent-color:#ffdf70}
 .pg-kiosk.high-contrast .pg-ice-field{border:2px solid #fff!important}
 .pg-kiosk.high-contrast .pg-drink-options :focus-visible{outline:3px solid #ffdf70!important;outline-offset:3px}
+
+.pg-kiosk.high-contrast .pg-preview-description { color:#fff!important; }
+.pg-kiosk.high-contrast .pg-customize-preview .pg-drink-options { border:2px solid #fff!important; }
+.pg-kiosk.high-contrast .pg-topping-info,.pg-kiosk.high-contrast .pg-info-close { background:#000!important; color:#fff!important; border:2px solid #fff!important; }
+.pg-kiosk.high-contrast .pg-info-dialog { background:#000!important; color:#fff!important; border:2px solid #fff!important; }
+.pg-kiosk.high-contrast .pg-info-dialog h3,.pg-kiosk.high-contrast .pg-info-dialog p { color:#fff!important; }
+.pg-kiosk.high-contrast .pg-topping-info:focus-visible,.pg-kiosk.high-contrast .pg-info-close:focus-visible { outline:3px solid #ffdf70!important; outline-offset:3px; }
+
+.pg-kiosk.high-contrast .pg-right-description { color:#fff!important; }
+.pg-kiosk.high-contrast .pg-topping-info { min-height:44px; border:2px solid #fff!important; color:#fff!important; background:#000!important; }
+.pg-kiosk.high-contrast .pg-ice-cube rect { stroke:#fff; fill:#9fe7ff; fill-opacity:1; }

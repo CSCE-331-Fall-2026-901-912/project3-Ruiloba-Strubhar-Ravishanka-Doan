@@ -191,20 +191,6 @@
   padding: 5px 9px;
   align-self: flex-start
 }
-.pg-drink-description {
-  color: #786c80;
-  font-size: .78rem;
-  line-height: 1.35;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden
-}
-.pg-topping-description {
-  color: #786c80;
-  font-size: .75rem;
-  line-height: 1.3
-}
 
 .pg-ticket {
   border: 3px solid #c5a1d1;
@@ -954,3 +940,25 @@
 .pg-range-ends{display:flex;justify-content:space-between;font-size:12px}
 .pg-item-customization,.cashier-ticket-options{font-size:13px;margin-top:4px}
 .pg-drink-options :focus-visible,.cashier-drink-options :focus-visible{outline:3px solid #1454b3;outline-offset:3px}
+
+/* Two-column drink customization: preview/options left, toppings/order right */
+.pg-customize-preview { position:static; display:flex; flex-direction:column; gap:12px; }
+.pg-preview-description { margin:0; font-size:0.9rem; line-height:1.45; color:#594563; overflow-wrap:anywhere; }
+.pg-customize-preview .pg-drink-options { padding:14px; border:1px solid #d5b5e4; border-radius:14px; }
+.pg-customize-preview .pg-range-ends { gap:3px; }
+.pg-topping-row { display:flex; align-items:flex-start; gap:8px; }
+.pg-topping-row .pg-customize-label { flex:1; min-width:0; }
+.pg-topping-info { flex:none; width:28px; height:28px; border:2px solid #79548b; border-radius:50%; background:white; color:#392c53; font-weight:800; cursor:pointer; }
+.pg-info-overlay { position:fixed; inset:0; z-index:10002; background:#24162d99; display:flex; align-items:center; justify-content:center; padding:18px; }
+.pg-info-dialog { position:relative; width:min(100%,440px); max-height:80vh; overflow:auto; background:#fff9ff; color:#30213c; border:2px solid #79548b; border-radius:18px; padding:28px; box-shadow:0 12px 36px #24162d66; }
+.pg-info-dialog h3 { margin:0 40px 12px 0; }
+.pg-info-dialog p { line-height:1.6; overflow-wrap:anywhere; }
+.pg-info-close { position:absolute; top:10px; right:12px; width:36px; height:36px; border:2px solid #79548b; border-radius:50%; background:white; color:#30213c; font-size:24px; cursor:pointer; }
+.pg-topping-info:focus-visible,.pg-info-close:focus-visible { outline:3px solid #1454b3; outline-offset:3px; }
+@media(max-width:700px){.pg-customize-preview .pg-animation{min-height:220px}.pg-customize-preview .pg-drink-options{padding:10px}}
+
+/* Right-hand drink description and topping detail actions */
+.pg-right-description { margin:0 0 18px; line-height:1.55; color:#594563; overflow-wrap:anywhere; }
+.pg-topping-info { width:auto; height:auto; min-height:36px; padding:6px 10px; border-radius:9px; font-size:13px; white-space:nowrap; }
+.pg-topping-row { align-items:center; justify-content:space-between; }
+.pg-customize-preview .pg-drink-options { margin-top:0; }

@@ -6,3 +6,8 @@
 .pg-sealing-lid{transform-origin:170px 126px;animation:pg-lid-land .85s cubic-bezier(.2,.75,.3,1) both}
 @keyframes pg-lid-land{0%{opacity:0;transform:translateY(-150px) rotate(-12deg)}65%{opacity:1;transform:translateY(7px) rotate(3deg)}83%{transform:translateY(-5px) rotate(-1deg)}100%{opacity:1;transform:translateY(0) rotate(0)}}
 @media(prefers-reduced-motion:reduce){.pg-svg{transition:none}.pg-sealing-lid{animation:none}}
+
+/* Ice cubes fall into the drink and remain visible after landing. */
+.pg-ice-cube { animation: pg-ice-drop .8s cubic-bezier(.22,.7,.3,1) both; }
+@keyframes pg-ice-drop { 0% { opacity:0; transform:translateY(-170px) rotate(-18deg); } 75% { opacity:1; transform:translateY(7px) rotate(3deg); } 100% { opacity:1; transform:translateY(0) rotate(0); } }
+@media(prefers-reduced-motion:reduce) { .pg-ice-cube { animation:none; } }
