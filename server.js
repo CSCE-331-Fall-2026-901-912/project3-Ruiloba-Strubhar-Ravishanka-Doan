@@ -236,6 +236,18 @@ app.get(['/api/menu', '/api/kiosk/menu'], async (req, res) => {
   }
 });
 
+// Validate the requested options against the menu item's permitted temperature.
+function drinkCustomization(menuTemperature, selection) {
+  const allowed = String(menuTemperature || 'User Preference').toLowerCase().trim();
+  const requested = String(selection.temperature || (allowed === 'hot' ? 'Hot' : 'Iced')).toLowerCase();
+  if (!['hot','iced'].includes(requested) || (allowed === 'hot' && requested !== 'hot') || (allowed === 'iced' && requested !== 'iced')) throw new Error('Invalid temperature selection');
+  const sweetness = selection.sweetnessLevel ?? 100;
+  if (!Number.isInteger(Number(sweetness)) || Number(sweetness) < 0 || Number(sweetness) > 100) throw new Error('Invalid sweetness level');
+  const ice = requested === 'iced' ? (selection.iceLevel || 'Regular') : null;
+  if (ice !== null && !['None','Less','Regular','More'].includes(ice)) throw new Error('Invalid ice level');
+  return { temperature: requested === 'hot' ? 'Hot' : 'Iced', iceLevel: ice, sweetnessLevel: `${Number(sweetness)}%` };
+}
+
 // POST API: Finalizes item orders inside a safe transaction boundary
 app.post('/api/orders', async (req, res) => {
   const { items, subtotal, tax, tip, total, payType } = req.body;
@@ -265,12 +277,15 @@ app.post('/api/orders', async (req, res) => {
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
       const isFirstItemRow = (i === 0);
+      const menuRow = await client.query('SELECT temperature FROM menu WHERE itemid = $1', [item.id]);
+      if (!menuRow.rows.length) throw new Error('Drink not found');
+      const customization = drinkCustomization(menuRow.rows[0].temperature, item);
 
       const insertQuery = `
         INSERT INTO order_history (
           orderid, item_cost_subtotal, phone_number, pay_type, time, 
-          drink_name, topping, item_quantity, item_size, tips, tax, total, server
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+          drink_name, topping, item_quantity, item_size, tips, tax, total, server, temperature, ice_level, sweetness_level
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
       `;
 
       const values = [
@@ -286,7 +301,7 @@ app.post('/api/orders', async (req, res) => {
         isFirstItemRow ? parseFloat(tip || 0) : null,
         isFirstItemRow ? parseFloat(tax || 0) : null,
         isFirstItemRow ? parseFloat(total || 0) : null,
-        serverName
+        serverName, customization.temperature, customization.iceLevel, customization.sweetnessLevel
       ];
 
       await client.query(insertQuery, values);
@@ -314,15 +329,16 @@ function reportDateRange(req) {
 
 // POST API: Add a new menu item
 app.post('/api/menu', async (req, res) => {
-  const { item_name, item_cal, item_cost, item_category, base_item_type } = req.body || {};
+  const { item_name, item_cal, item_cost, item_category, base_item_type, temperature } = req.body || {};
+  if (item_category !== 'topping' && !['Hot','Iced','User Preference'].includes(temperature)) return res.status(400).json({ error: 'Select a valid temperature' });
   if (!item_name || !item_category) {
     return res.status(400).json({ error: 'item_name and item_category are required' });
   }
   try {
     const result = await pool.query(
-      `INSERT INTO menu (item_name, item_cal, item_cost, item_category, base_item_type)
-       VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-      [String(item_name).trim(), Number(item_cal) || 0, Number(item_cost) || 0, String(item_category).trim(), base_item_type ? String(base_item_type).trim() : null]
+      `INSERT INTO menu (item_name, item_cal, item_cost, item_category, base_item_type, temperature)
+       VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
+      [String(item_name).trim(), Number(item_cal) || 0, Number(item_cost) || 0, String(item_category).trim(), base_item_type ? String(base_item_type).trim() : null, item_category === "topping" ? "none" : temperature]
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
@@ -335,7 +351,7 @@ app.post('/api/menu', async (req, res) => {
 app.put('/api/menu/:id', async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (Number.isNaN(id)) return res.status(400).json({ error: 'Invalid item id' });
-  const { item_name, item_cal, item_cost, item_category, base_item_type } = req.body || {};
+  const { item_name, item_cal, item_cost, item_category, base_item_type, temperature } = req.body || {};
   const fields = [];
   const values = [];
   let idx = 1;
@@ -344,6 +360,8 @@ app.put('/api/menu/:id', async (req, res) => {
   if (item_cost !== undefined) { fields.push(`item_cost = $${idx++}`); values.push(Number(item_cost) || 0); }
   if (item_category !== undefined) { fields.push(`item_category = $${idx++}`); values.push(String(item_category).trim()); }
   if (base_item_type !== undefined) { fields.push(`base_item_type = $${idx++}`); values.push(base_item_type === null || base_item_type === '' ? null : String(base_item_type).trim()); }
+  if (temperature !== undefined && !['Hot','Iced','User Preference','none'].includes(temperature)) return res.status(400).json({ error: 'Invalid temperature' });
+  if (temperature !== undefined) { fields.push(`temperature = $${idx++}`); values.push(item_category === "topping" ? "none" : temperature); }
   if (fields.length === 0) return res.status(400).json({ error: 'No fields to update' });
   values.push(id);
   try {
@@ -555,9 +573,10 @@ app.post('/api/kiosk/orders', async (req, res) => {
       const rawToppingIds = Array.isArray(item.toppingIds) ? item.toppingIds : (item.toppingId == null ? [] : [item.toppingId]);
       const toppingIds = [...new Set(rawToppingIds.map(Number))];
       if (!Number.isSafeInteger(drinkId) || drinkId < 1 || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 100 || !['M', 'L'].includes(size) || toppingIds.some(id => !Number.isSafeInteger(id) || id < 1)) throw new Error('Invalid drink selection');
-      const drinkResult = await client.query("SELECT item_name, item_cost FROM menu WHERE itemid = $1 AND item_category IN ('base_drink', 'seasonal_drink')", [drinkId]);
+      const drinkResult = await client.query("SELECT item_name, item_cost, temperature FROM menu WHERE itemid = $1 AND item_category IN ('base_drink', 'seasonal_drink')", [drinkId]);
       if (!drinkResult.rows.length) throw new Error('Drink not found');
       const drink = drinkResult.rows[0];
+      const customization = drinkCustomization(drink.temperature, item);
       let toppingNames = [], toppingCents = 0;
       for (const toppingId of toppingIds) {
         const toppingResult = await client.query("SELECT item_name, item_cost FROM menu WHERE itemid = $1 AND item_category = 'topping'", [toppingId]);
@@ -569,7 +588,7 @@ app.post('/api/kiosk/orders', async (req, res) => {
       const lineCents = (Math.round(Number(drink.item_cost) * 100) + toppingCents + (size === 'L' ? 50 : 0)) * quantity;
       if (!Number.isSafeInteger(lineCents) || lineCents < 0) throw new Error('Invalid price');
       subtotalCents += lineCents;
-      lines.push({ drinkName: drink.item_name, toppingName, quantity, size, lineSubtotal: lineCents / 100 });
+      lines.push({ drinkName: drink.item_name, toppingName, quantity, size, lineSubtotal: lineCents / 100, ...customization });
     }
     const taxCents = Math.round(subtotalCents * 0.0825);
     const appliedDiscountCents = Math.min(rawDiscountCents, subtotalCents + taxCents);
@@ -577,9 +596,9 @@ app.post('/api/kiosk/orders', async (req, res) => {
 
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i], last = i === lines.length - 1;
-      await client.query(`INSERT INTO order_history (orderid, item_cost_subtotal, phone_number, pay_type, time, drink_name, topping, item_quantity, item_size, tips, tax, total, server)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
-        [orderId, line.lineSubtotal, '000-000-0000', payType, new Date(), line.drinkName, line.toppingName, line.quantity, line.size, last ? tipCents / 100 : null, last ? taxCents / 100 : null, last ? totalCents / 100 : null, 'customer-kiosk']);
+      await client.query(`INSERT INTO order_history (orderid, item_cost_subtotal, phone_number, pay_type, time, drink_name, topping, item_quantity, item_size, tips, tax, total, server, temperature, ice_level, sweetness_level)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+        [orderId, line.lineSubtotal, '000-000-0000', payType, new Date(), line.drinkName, line.toppingName, line.quantity, line.size, last ? tipCents / 100 : null, last ? taxCents / 100 : null, last ? totalCents / 100 : null, 'customer-kiosk', line.temperature, line.iceLevel, line.sweetnessLevel]);
     }
     await client.query('COMMIT');
     res.status(201).json({

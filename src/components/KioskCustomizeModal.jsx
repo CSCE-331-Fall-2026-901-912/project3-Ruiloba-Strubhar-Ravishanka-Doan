@@ -1,3 +1,4 @@
+import { menuTemperature, initialTemperature } from '../utils/drinkOptions.js';
 import DrinkAnimation from './DrinkAnimation.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 
@@ -8,6 +9,10 @@ export default function KioskCustomizeModal({ drink, toppings, onClose, onAdd, e
   const [selectedToppingIds, setSelectedToppingIds] = useState(initialIds);
   const [size, setSize] = useState(editingItem?.size ?? 'M');
   const [quantity, setQuantity] = useState(editingItem?.quantity ?? 1);
+  const allowedTemperature = menuTemperature(drink.temperature);
+  const [temperature, setTemperature] = useState(editingItem?.temperature ?? initialTemperature(drink.temperature));
+  const [iceLevel, setIceLevel] = useState(editingItem?.iceLevel ?? 'Regular');
+  const [sweetnessLevel, setSweetnessLevel] = useState(editingItem?.sweetnessLevel ?? 100);
   const [sealing, setSealing] = useState(false);
   const sealTimer = useRef(null);
 
@@ -104,6 +109,22 @@ export default function KioskCustomizeModal({ drink, toppings, onClose, onAdd, e
           </div>
         </div>
 
+        <div className="pg-drink-options">
+          {allowedTemperature === 'User Preference' && <div className="pg-option-field">
+            <label htmlFor="pg-temperature">Temperature</label>
+            <select id="pg-temperature" value={temperature} onChange={event => setTemperature(event.target.value)}><option value="Iced">Iced</option><option value="Hot">Hot</option></select>
+          </div>}
+          {temperature === 'Iced' && <fieldset className="pg-ice-field">
+            <legend>Ice level</legend>
+            <div className="pg-ice-options">{['None', 'Less', 'Regular', 'More'].map(level => <label key={level}><input type="radio" name="pg-ice" value={level} checked={iceLevel === level} onChange={() => setIceLevel(level)} />{level}</label>)}</div>
+          </fieldset>}
+          <div className="pg-option-field">
+            <label htmlFor="pg-sweetness">Sweetness: <output htmlFor="pg-sweetness">{sweetnessLevel}%</output></label>
+            <input id="pg-sweetness" type="range" min="0" max="100" step="5" value={sweetnessLevel} onChange={event => setSweetnessLevel(Number(event.target.value))} />
+            <div className="pg-range-ends"><span>0%</span><span>100%</span></div>
+          </div>
+        </div>
+
         <fieldset className="pg-size" style={{ border: "none", padding: 0, margin: "0 0 24px 0" }}>
           <legend style={{ fontWeight: "600", fontSize: "14px", marginBottom: "10px" }}>Size</legend>
           <div style={{ display: "flex", gap: "12px" }}>
@@ -167,7 +188,7 @@ export default function KioskCustomizeModal({ drink, toppings, onClose, onAdd, e
           onClick={() => {
             if (sealing) return;
             setSealing(true);
-            sealTimer.current = setTimeout(() => onAdd({ drink, toppings: selectedToppings, size, quantity }), 1000);
+            sealTimer.current = setTimeout(() => onAdd({ drink, toppings: selectedToppings, size, quantity, temperature, iceLevel: temperature === "Iced" ? iceLevel : null, sweetnessLevel }), 1000);
           }}
           disabled={sealing}
           aria-label={`${editingItem ? 'Save changes' : 'Add to order'}. Total price is $${(unit * quantity).toFixed(2)}`}

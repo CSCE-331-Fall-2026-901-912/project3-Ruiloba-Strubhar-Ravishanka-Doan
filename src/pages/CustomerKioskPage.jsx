@@ -206,6 +206,7 @@ export default function CustomerKioskPage({ isHighContrast, setIsHighContrast, f
         toppingNames: targetItem.toppingNames || [],
         toppingsPrice: targetItem.toppingsPrice || 0,
         quantity: nextQty,
+        temperature: targetItem.temperature, iceLevel: targetItem.iceLevel, sweetnessLevel: targetItem.sweetnessLevel,
       });
 
       if (remainingMediumQty === 0) {
@@ -253,6 +254,7 @@ export default function CustomerKioskPage({ isHighContrast, setIsHighContrast, f
             toppingIds: item.toppingIds,
             size: item.size,
             quantity: item.quantity,
+            temperature: item.temperature, iceLevel: item.iceLevel, sweetnessLevel: item.sweetnessLevel,
           })),
         }),
       });

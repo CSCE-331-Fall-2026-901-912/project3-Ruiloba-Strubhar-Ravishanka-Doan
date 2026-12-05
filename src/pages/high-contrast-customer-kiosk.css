@@ -494,3 +494,9 @@ html:has(.pg-kiosk.high-contrast) {
         outline: 3px solid Highlight !important;
     }
 }
+
+.pg-kiosk.high-contrast .pg-drink-options,.pg-kiosk.high-contrast .pg-drink-options label,.pg-kiosk.high-contrast .pg-drink-options legend,.pg-kiosk.high-contrast .pg-item-customization{color:#fff!important}
+.pg-kiosk.high-contrast .pg-drink-options select{background:#000!important;color:#fff!important;border:2px solid #fff!important}
+.pg-kiosk.high-contrast .pg-drink-options input[type=range]{accent-color:#ffdf70}
+.pg-kiosk.high-contrast .pg-ice-field{border:2px solid #fff!important}
+.pg-kiosk.high-contrast .pg-drink-options :focus-visible{outline:3px solid #ffdf70!important;outline-offset:3px}

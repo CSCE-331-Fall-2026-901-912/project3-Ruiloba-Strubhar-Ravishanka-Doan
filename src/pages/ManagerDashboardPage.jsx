@@ -24,6 +24,7 @@ const emptyForm = {
   item_cost: "",
   item_category: "base_drink",
   base_item_type: "",
+  temperature: "User Preference",
 };
 
 const emptyEmployeeForm = {
@@ -159,6 +160,7 @@ export default function ManagerDashboardPage() {
           item_cost: Number(form.item_cost) || 0,
           item_category: form.item_category,
           base_item_type: form.base_item_type.trim() || null,
+          temperature: form.item_category === "topping" ? "none" : form.temperature,
         }),
       });
       if (!response.ok) throw new Error("Failed to add menu item");
@@ -181,6 +183,7 @@ export default function ManagerDashboardPage() {
       item_cost: item.item_cost ?? "",
       item_category: item.item_category || "base_drink",
       base_item_type: item.base_item_type || "",
+      temperature: item.temperature === "none" ? "User Preference" : (item.temperature || "User Preference"),
     });
   };
 
@@ -203,6 +206,7 @@ export default function ManagerDashboardPage() {
           item_cost: Number(form.item_cost) || 0,
           item_category: form.item_category,
           base_item_type: form.base_item_type.trim() || null,
+          temperature: form.item_category === "topping" ? "none" : form.temperature,
         }),
       });
       if (!response.ok) throw new Error("Failed to update menu item");
@@ -1003,6 +1007,12 @@ export default function ManagerDashboardPage() {
                 <option value="topping">topping</option>
               </select>
             </div>
+            {form.item_category !== "topping" && <div>
+              <label htmlFor="menu-item-temperature" style={{ display: "block", marginBottom: "6px", fontSize: "13px", fontWeight: "600" }}>Temperature</label>
+              <select id="menu-item-temperature" value={form.temperature} onChange={event => setForm({ ...form, temperature: event.target.value })} style={inputStyle} required>
+                <option value="Hot">Hot</option><option value="Iced">Iced</option><option value="User Preference">User Preference</option>
+              </select>
+            </div>}
             <div>
               <label htmlFor="menu-item-base-type" style={{ display: "block", marginBottom: "6px", fontSize: "13px", fontWeight: "600" }}>Base item type</label>
               <input

@@ -942,3 +942,15 @@
 @media (max-width: 560px) { .pg-weather-picks { padding: 16px; } .pg-weather-picks-heading { align-items: flex-start; flex-direction: column; } .pg-weather-picks-grid { grid-template-columns: 1fr; } }
 
 .pg-kiosk .pg-hero { grid-template-columns: minmax(0, 1fr); }
+
+/* Temperature, ice and sweetness controls */
+.pg-drink-options,.cashier-drink-options{display:grid;gap:14px;margin:0 0 20px}
+.pg-option-field,.cashier-drink-options>label{display:grid;gap:8px;font-weight:600}
+.pg-option-field select,.cashier-drink-options select{width:100%;min-height:44px;border:2px solid #79548b;border-radius:8px;padding:8px;background:#fff;color:#251b31}
+.pg-ice-field,.cashier-drink-options fieldset{border:1px solid #a782b7;border-radius:10px;padding:12px}
+.pg-ice-options,.cashier-ice-options{display:flex;flex-wrap:wrap;gap:12px;margin-top:8px}
+.pg-ice-options label,.cashier-ice-options label{display:inline-flex;align-items:center;gap:5px;cursor:pointer}
+.pg-drink-options input[type=range],.cashier-drink-options input[type=range]{width:100%;accent-color:#633476;min-height:28px}
+.pg-range-ends{display:flex;justify-content:space-between;font-size:12px}
+.pg-item-customization,.cashier-ticket-options{font-size:13px;margin-top:4px}
+.pg-drink-options :focus-visible,.cashier-drink-options :focus-visible{outline:3px solid #1454b3;outline-offset:3px}

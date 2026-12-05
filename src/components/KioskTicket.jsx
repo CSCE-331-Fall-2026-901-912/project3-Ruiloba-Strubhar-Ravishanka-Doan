@@ -67,6 +67,7 @@ export default function KioskTicket({
         toppingNames: targetItem.toppingNames || [],
         toppingsPrice: targetItem.toppingsPrice || 0,
         quantity: nextQty,
+        temperature: targetItem.temperature, iceLevel: targetItem.iceLevel, sweetnessLevel: targetItem.sweetnessLevel,
       });
 
       const callEdit = (key, payload) => {
@@ -117,6 +118,7 @@ export default function KioskTicket({
               <span className="pg-item-size" style={isHighContrast ? { color: '#ffffff', fontWeight: '800' } : {}}>
                 {item.size === 'M' ? 'Medium' : 'Large (+$0.50)'}
               </span>
+              <div className="pg-item-customization">{item.temperature || 'Iced'} · {item.sweetnessLevel ?? 100}% sweetness{item.temperature === 'Iced' ? ` · ${item.iceLevel || 'Regular'} ice` : ''}</div>
               {item.toppingNames?.length > 0 && (
                 <>
                   <span className="pg-item-divider" style={isHighContrast ? { color: '#ffffff' } : {}}> · </span>

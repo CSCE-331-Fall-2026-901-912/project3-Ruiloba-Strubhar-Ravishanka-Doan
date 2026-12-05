@@ -6,7 +6,7 @@ export default function useOrder() {
 
   const SALES_TAX_RATE = 0.0825; // tax rate 8.25% 
 
-  const addDrink = (drink, size, toppings = []) => {
+  const addDrink = (drink, size, toppings = [], options = {}) => {
     const toppingList = (Array.isArray(toppings) ? toppings : [toppings])
       .map(value => String(value).trim())
       .filter(value => value && value !== 'None');
@@ -14,7 +14,7 @@ export default function useOrder() {
     const toppingLabel = uniqueToppings.join(', ') || 'None';
     setItems((prevItems) => {
       const existingIndex = prevItems.findIndex(
-        (i) => i.drink_name === drink.item_name && i.size === size && (i.topping || 'None') === toppingLabel
+        (i) => i.drink_name === drink.item_name && i.size === size && (i.topping || 'None') === toppingLabel && i.temperature === options.temperature && i.iceLevel === options.iceLevel && i.sweetnessLevel === options.sweetnessLevel
       );
 
       if (existingIndex > -1) {
@@ -33,6 +33,7 @@ export default function useOrder() {
           topping: toppingLabel,
           toppings: uniqueToppings,
           quantity: 1,
+          temperature: options.temperature, iceLevel: options.iceLevel, sweetnessLevel: options.sweetnessLevel,
         },
       ];
     });

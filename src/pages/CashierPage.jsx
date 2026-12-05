@@ -1,3 +1,4 @@
+import { menuTemperature, initialTemperature } from "../utils/drinkOptions.js";
 import React, { useState, useEffect, useRef } from "react";
 import useOrder from "../hooks/useOrder.js";
 
@@ -46,6 +47,9 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
   // Custom Customization Option Flags
   const [selectedSize, setSelectedSize] = useState("M");
   const [selectedToppings, setSelectedToppings] = useState([]);
+  const [selectedTemperature, setSelectedTemperature] = useState('Iced');
+  const [selectedIce, setSelectedIce] = useState('Regular');
+  const [selectedSweetness, setSelectedSweetness] = useState(100);
 
   // On-screen Numerical Keyboard Buffers
   const [keypadInput, setKeypadInput] = useState("");
@@ -261,8 +265,11 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
     setActiveCustomization({
       itemid: item.id,
       item_name: name,
-      item_cost: item.item_cost
+      item_cost: item.item_cost, temperature: item.menuTemperature || item.temperature
     });
+    setSelectedTemperature(item.temperature || "Iced");
+    setSelectedIce(item.iceLevel || "Regular");
+    setSelectedSweetness(item.sweetnessLevel ?? 100);
     setSelectedSize(item.size);
     const existingToppings = Array.isArray(item.toppings) ? item.toppings : (item.topping && item.topping !== "None" ? String(item.topping).split(",").map(value => value.trim()).filter(Boolean) : []);
     setSelectedToppings(existingToppings);
@@ -291,10 +298,13 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
     setEditingIndex(null);
     setSelectedSize("M");
     setSelectedToppings([]);
+    setSelectedTemperature(initialTemperature(drink.temperature));
+    setSelectedIce("Regular");
+    setSelectedSweetness(100);
     setActiveCustomization({
       itemid: drink.itemid,
       item_name: drink.item_name || "Unnamed Drink",
-      item_cost: drink.item_cost || 0
+      item_cost: drink.item_cost || 0, temperature: drink.temperature
     });
   };
 
@@ -599,6 +609,7 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
                     <div style={{ flexGrow: 1, minWidth: 0 }}>
                       <h3 style={{ margin: "0 0 4px 0", fontSize: "17px", fontWeight: "600", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.drink_name || item.item_name}</h3>
                       <div style={{ fontSize: "15px", color: "#4b5563" }}>${parseFloat(item.item_cost || 0).toFixed(2)} · {item.size}</div>
+                      <div className="cashier-ticket-options">{item.temperature || "Iced"} · {item.sweetnessLevel ?? 100}% sweetness{item.temperature === "Iced" ? ` · ${item.iceLevel || "Regular"} ice` : ""}</div>
                       {item.topping !== "None" && <div style={{ fontSize: "14px", color: colors.purpleDark, marginTop: "4px", fontWeight: "500" }}>+ {item.topping}</div>}
                     </div>
                   </div>
@@ -748,6 +759,13 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
               {editingIndex !== null ? `Edit: ${activeCustomization.item_name}` : `Customize: ${activeCustomization.item_name}`}
             </h3>
 
+            <div className="cashier-drink-options">
+              {menuTemperature(activeCustomization.temperature) === 'User Preference' && <label>Temperature
+                <select value={selectedTemperature} onChange={event => setSelectedTemperature(event.target.value)}><option value="Hot">Hot</option><option value="Iced">Iced</option></select>
+              </label>}
+              {selectedTemperature === 'Iced' && <fieldset><legend>Ice level</legend><div className="cashier-ice-options">{['None','Less','Regular','More'].map(level => <label key={level}><input type="radio" name="cashier-ice" checked={selectedIce === level} onChange={() => setSelectedIce(level)} />{level}</label>)}</div></fieldset>}
+              <label>Sweetness: <output>{selectedSweetness}%</output><input type="range" min="0" max="100" step="5" value={selectedSweetness} onChange={event => setSelectedSweetness(Number(event.target.value))} /></label>
+            </div>
             <div style={{ marginBottom: "20px" }}>
               <span id="size-label" style={{ display: "block", marginBottom: "8px", fontSize: "14px", fontWeight: "600" }}>Select Size</span>
               <div style={{ display: "flex", gap: "8px" }} role="group" aria-labelledby="size-label">
@@ -792,7 +810,8 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
                       size: selectedSize,
                       topping: toppingLabel,
                       toppings: uniqueToppings,
-                      quantity: originalQuantity
+                      quantity: originalQuantity,
+                      temperature: selectedTemperature, iceLevel: selectedTemperature === "Iced" ? selectedIce : null, sweetnessLevel: selectedSweetness, menuTemperature: activeCustomization.temperature
                     });
                   } else {
                     order.addDrink(
@@ -803,7 +822,8 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
                         item_cost: combinedCost
                       },
                       selectedSize,
-                      uniqueToppings
+                      uniqueToppings,
+                      {temperature: selectedTemperature, iceLevel: selectedTemperature === "Iced" ? selectedIce : null, sweetnessLevel: selectedSweetness}
                     );
                   }
 
