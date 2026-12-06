@@ -183,15 +183,17 @@ function reportDateRange(req) {
 
 // POST API: Add a new menu item
 app.post('/api/menu', async (req, res) => {
-  const { item_name, item_cal, item_cost, item_category, base_item_type } = req.body || {};
+  const { item_name, item_cal, item_cost, item_category, base_item_type, temperature, description } = req.body || {};
+  if (!String(description || '').trim() || String(description).length > 500) return res.status(400).json({error:'Description must contain 1–500 characters'});
+  if (item_category !== 'topping' && !['Hot','Iced','User Preference'].includes(temperature)) return res.status(400).json({ error: 'Select a valid temperature' });
   if (!item_name || !item_category) {
     return res.status(400).json({ error: 'item_name and item_category are required' });
   }
   try {
     const result = await pool.query(
-      `INSERT INTO menu (item_name, item_cal, item_cost, item_category, base_item_type)
-       VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-      [String(item_name).trim(), Number(item_cal) || 0, Number(item_cost) || 0, String(item_category).trim(), base_item_type ? String(base_item_type).trim() : null]
+      `INSERT INTO menu (item_name, item_cal, item_cost, item_category, base_item_type, temperature, description)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+      [String(item_name).trim(), Number(item_cal) || 0, Number(item_cost) || 0, String(item_category).trim(), base_item_type ? String(base_item_type).trim() : null, item_category === "topping" ? "none" : temperature, String(description).trim()]
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
@@ -204,7 +206,7 @@ app.post('/api/menu', async (req, res) => {
 app.put('/api/menu/:id', async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (Number.isNaN(id)) return res.status(400).json({ error: 'Invalid item id' });
-  const { item_name, item_cal, item_cost, item_category, base_item_type } = req.body || {};
+  const { item_name, item_cal, item_cost, item_category, base_item_type, temperature, description } = req.body || {};
   const fields = [];
   const values = [];
   let idx = 1;
@@ -213,6 +215,9 @@ app.put('/api/menu/:id', async (req, res) => {
   if (item_cost !== undefined) { fields.push(`item_cost = $${idx++}`); values.push(Number(item_cost) || 0); }
   if (item_category !== undefined) { fields.push(`item_category = $${idx++}`); values.push(String(item_category).trim()); }
   if (base_item_type !== undefined) { fields.push(`base_item_type = $${idx++}`); values.push(base_item_type === null || base_item_type === '' ? null : String(base_item_type).trim()); }
+  if (temperature !== undefined && !['Hot','Iced','User Preference','none'].includes(temperature)) return res.status(400).json({ error: 'Invalid temperature' });
+  if (temperature !== undefined) { fields.push(`temperature = $${idx++}`); values.push(item_category === "topping" ? "none" : temperature); }
+  if (description !== undefined) { if (!String(description).trim() || String(description).length > 500) return res.status(400).json({error:'Description must contain 1–500 characters'}); fields.push(`description = $${idx++}`); values.push(String(description).trim()); }
   if (fields.length === 0) return res.status(400).json({ error: 'No fields to update' });
   values.push(id);
   try {
