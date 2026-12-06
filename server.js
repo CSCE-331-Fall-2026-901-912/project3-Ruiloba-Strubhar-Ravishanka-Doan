@@ -17,7 +17,7 @@ const pool = new Pool({
   port: 5432,
   database: 'squad_12_db',
   user: 'squad_12',
-  password: Boba26$$$$,
+  password: 'Boba26$$$$',
   ssl: {
     rejectUnauthorized: false
   }
