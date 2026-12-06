@@ -269,7 +269,7 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
     });
     setSelectedTemperature(item.temperature || "Iced");
     setSelectedIce(item.iceLevel || "Regular");
-    setSelectedSweetness(item.sweetnessLevel ?? 100);
+    setSelectedSweetness(Math.round((item.sweetnessLevel ?? 100)/20)*20);
     setSelectedSize(item.size);
     const existingToppings = Array.isArray(item.toppings) ? item.toppings : (item.topping && item.topping !== "None" ? String(item.topping).split(",").map(value => value.trim()).filter(Boolean) : []);
     setSelectedToppings(existingToppings);
@@ -380,7 +380,7 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
 
           {/* Subheading Group 1: Category Mapping Selectors */}
           <div className="filter-group-row" style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: "16px" }}>
-            {["All Drinks", "Milk Tea", "Green Tea", "Lemonade", "Slush", "Milk Strike", "Black Tea", "Regular Menu", "Seasonal Menu"].map((type) => {
+            {["All Drinks", ...new Set(drinksList.map(d => d.base_item_type).filter(Boolean)), "Regular Menu", "Seasonal Menu"].map((type) => {
               const isSelected = categoryFilter === type;
               return (
                 <button
@@ -764,7 +764,7 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
                 <select value={selectedTemperature} onChange={event => setSelectedTemperature(event.target.value)}><option value="Hot">Hot</option><option value="Iced">Iced</option></select>
               </label>}
               {selectedTemperature === 'Iced' && <fieldset><legend>Ice level</legend><div className="cashier-ice-options">{['None','Less','Regular','More'].map(level => <label key={level}><input type="radio" name="cashier-ice" checked={selectedIce === level} onChange={() => setSelectedIce(level)} />{level}</label>)}</div></fieldset>}
-              <label>Sweetness: <output>{selectedSweetness}%</output><input type="range" min="0" max="100" step="5" value={selectedSweetness} onChange={event => setSelectedSweetness(Number(event.target.value))} /></label>
+              <label>Sweetness: <output>{selectedSweetness}%</output><input type="range" min="0" max="100" step="20" value={selectedSweetness} onChange={event => setSelectedSweetness(Number(event.target.value))} /></label>
             </div>
             <div style={{ marginBottom: "20px" }}>
               <span id="size-label" style={{ display: "block", marginBottom: "8px", fontSize: "14px", fontWeight: "600" }}>Select Size</span>
@@ -779,7 +779,7 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
               <div style={{ display: "flex", flexDirection: "column", gap: "8px", maxHeight: "180px", overflowY: "auto", WebkitOverflowScrolling: "touch", touchAction: "pan-y", border: `1px solid ${colors.grayBorder}`, borderRadius: "10px", padding: "12px" }} role="group" aria-labelledby="toppings-label">
                 {toppingsList.map((top) => (
                   <label key={top.itemid || Math.random()} style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "14px", cursor: "pointer" }}>
-                    <input type="checkbox" checked={selectedToppings.includes(top.item_name)} onChange={() => handleToggleToppingSelection(top.item_name)} />
+                    <input type="checkbox" checked={selectedTemperature === "Hot" ? (selectedToppings.includes(top.item_name) && /whipped\s*cream/i.test(top.item_name)) : selectedToppings.includes(top.item_name)} disabled={selectedTemperature === "Hot" && !/whipped\s*cream/i.test(top.item_name)} onChange={() => handleToggleToppingSelection(top.item_name)} />
                     {top.item_name} (+${parseFloat(top.item_cost || 0).toFixed(2)})
                   </label>
                 ))}
@@ -791,7 +791,7 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
               <button
                 type="button"
                 onClick={() => {
-                  const uniqueToppings = [...new Set(selectedToppings)].sort();
+                  const uniqueToppings = [...new Set(selectedToppings)].filter(name => selectedTemperature !== "Hot" || /whipped\s*cream/i.test(name)).sort();
                   const toppingLabel = uniqueToppings.join(', ') || 'None';
                   const basePrice = parseFloat(activeCustomization.item_cost || 0);
                   const toppingPrice = uniqueToppings.reduce((sum, name) => {

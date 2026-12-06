@@ -54,6 +54,7 @@ export default function KioskCustomizeModal({ drink, toppings, onClose, onAdd, e
   };
 
   const toggleTopping = (id) => {
+    if (temperature === "Hot" && !hotAllowed(toppings.find(t => String(t.itemid) === id) || {})) return;
     const isChecked = selectedToppingIds.includes(id);
     if (isChecked) {
       setSelectedToppingIds(prev => prev.filter(value => value !== id));
@@ -62,7 +63,8 @@ export default function KioskCustomizeModal({ drink, toppings, onClose, onAdd, e
     }
   };
 
-  const selectedToppings = toppings.filter(t => selectedToppingIds.includes(String(t.itemid)));
+  const hotAllowed = item => /whipped\s*cream/i.test(item.item_name || '');
+  const selectedToppings = toppings.filter(t => selectedToppingIds.includes(String(t.itemid)) && (temperature !== 'Hot' || hotAllowed(t)));
   const toppingPrice = selectedToppings.reduce((sum, item) => sum + Number(item.item_cost ?? 0), 0);
   const unit = Number(drink.item_cost) + toppingPrice + (size === 'L' ? 0.50 : 0);
 
@@ -112,7 +114,8 @@ export default function KioskCustomizeModal({ drink, toppings, onClose, onAdd, e
                 <label className="pg-customize-label" style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "14px", cursor: "pointer" }}>
                   <input
                     type="checkbox"
-                    checked={selectedToppingIds.includes(itemIdStr)}
+                    checked={selectedToppings.some(t => String(t.itemid) === itemIdStr)}
+                    disabled={temperature === "Hot" && !hotAllowed(item)}
                     onChange={() => toggleTopping(itemIdStr)}
                     aria-label={`${item.item_name} (+${Number(item.item_cost).toFixed(2)})`}
                   />

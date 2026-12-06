@@ -25,6 +25,7 @@ const emptyForm = {
   item_category: "base_drink",
   base_item_type: "",
   temperature: "User Preference",
+  description: "",
 };
 
 const emptyEmployeeForm = {
@@ -38,7 +39,7 @@ const reportOptions = [
   { value: "top-items", label: "Top Selling Items", endpoint: "top-items" },
   { value: "payment-methods", label: "Payment Methods", endpoint: "payment-methods" },
   { value: "employee-performance", label: "Employee Performance", endpoint: "employee-performance" },
-  { value: "inventory", label: "Inventory", endpoint: "inventory" },
+  { value: "inventory-history", label: "Inventory History", endpoint: "inventory-history" },
 ];
 
 function money(value) {
@@ -63,6 +64,16 @@ function normalizeMenu(item) {
 
 export default function ManagerDashboardPage() {
   const [activeTab, setActiveTab] = useState("menu");
+  const [supplies,setSupplies] = useState([]);
+  const [inventoryDialog,setInventoryDialog] = useState(null);
+  const [inventoryForm,setInventoryForm] = useState({supply_name:'',supply_qty:'',supply_order_units:'',supply_cost:''});
+  const [stockAction,setStockAction] = useState('usage');
+  const [inventoryError,setInventoryError] = useState('');
+  const loadInventory = async () => {try {const r=await fetch('/api/inventory'); const d=await r.json();if(!r.ok)throw new Error(d.error);setSupplies(d);}catch(e){setInventoryError(e.message);}};
+  const openInventory = (mode,item=null) => {setInventoryError('');setInventoryDialog({mode,item});setInventoryForm(item?{...item,supply_qty:mode==='stock'?'':item.supply_qty}: {supply_name:'',supply_qty:'',supply_order_units:'',supply_cost:''});setStockAction('usage');};
+  const saveInventory = async event => {event.preventDefault();try {const {mode,item}=inventoryDialog; const stock=mode==='stock';const url=stock?`/api/inventory/${item.supply_id}/stock`:mode==='add'?'/api/inventory':`/api/inventory/${item.supply_id}`;const method=stock||mode==='add'?'POST':'PUT';const body=stock?{action:stockAction,quantity:Number(inventoryForm.supply_qty)}:mode==='edit'?{supply_name:inventoryForm.supply_name,supply_order_units:inventoryForm.supply_order_units,supply_cost:Number(inventoryForm.supply_cost)}:{...inventoryForm,supply_qty:Number(inventoryForm.supply_qty),supply_cost:Number(inventoryForm.supply_cost)};const r=await fetch(url,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw new Error(d.error||'Unable to save');setInventoryDialog(null);setMessage('Inventory updated.');await loadInventory();}catch(e){setInventoryError(e.message);}};
+  const deleteInventory = async item => {if(!window.confirm(`Archive ${item.supply_name}? History will be preserved.`))return;try{const r=await fetch(`/api/inventory/${item.supply_id}`,{method:'DELETE'});const d=await r.json();if(!r.ok)throw new Error(d.error);await loadInventory();}catch(e){setInventoryError(e.message);}};
+
   const [message, setMessage] = useState("");
 
   const [menuItems, setMenuItems] = useState([]);
@@ -76,7 +87,7 @@ export default function ManagerDashboardPage() {
   const [saving, setSaving] = useState(false);
 
   const [reportType, setReportType] = useState("sales-summary");
-  const [startDate, setStartDate] = useState(monthAgoDate);
+  const [startDate, setStartDate] = useState(monthAgoDate < "2025-09-27" ? "2025-09-27" : monthAgoDate);
   const [endDate, setEndDate] = useState(todayDate);
   const [topLimit, setTopLimit] = useState(10);
   const [reportData, setReportData] = useState(null);
@@ -134,6 +145,7 @@ export default function ManagerDashboardPage() {
 
   const handleTabChange = (tabValue) => {
     setActiveTab(tabValue);
+    if(tabValue === "inventory") loadInventory();
   };
 
   const resetForm = () => {
@@ -161,6 +173,7 @@ export default function ManagerDashboardPage() {
           item_category: form.item_category,
           base_item_type: form.base_item_type.trim() || null,
           temperature: form.item_category === "topping" ? "none" : form.temperature,
+          description: form.description.trim(),
         }),
       });
       if (!response.ok) throw new Error("Failed to add menu item");
@@ -184,6 +197,7 @@ export default function ManagerDashboardPage() {
       item_category: item.item_category || "base_drink",
       base_item_type: item.base_item_type || "",
       temperature: item.temperature === "none" ? "User Preference" : (item.temperature || "User Preference"),
+      description: item.description || "",
     });
   };
 
@@ -207,6 +221,7 @@ export default function ManagerDashboardPage() {
           item_category: form.item_category,
           base_item_type: form.base_item_type.trim() || null,
           temperature: form.item_category === "topping" ? "none" : form.temperature,
+          description: form.description.trim(),
         }),
       });
       if (!response.ok) throw new Error("Failed to update menu item");
@@ -288,11 +303,11 @@ export default function ManagerDashboardPage() {
     setReportData(null);
     const option = reportOptions.find((item) => item.value === reportType);
     try {
-      if (reportType !== "inventory" && (!startDate || !endDate || startDate > endDate)) {
+      if (!startDate || !endDate || startDate > endDate || startDate < "2025-09-27" || endDate > new Date().toLocaleDateString("en-CA")) {
         throw new Error("Please select a valid date range (start date must be before or equal to end date).");
       }
       const params = new URLSearchParams();
-      if (reportType !== "inventory") {
+      {
         params.set("start", startDate);
         params.set("end", endDate);
       }
@@ -436,8 +451,9 @@ export default function ManagerDashboardPage() {
       <div style={{ display: "flex", gap: "8px", marginBottom: "24px", flexWrap: "wrap" }} role="tablist" aria-label="Dashboard sections">
         {[
           { value: "menu", label: "Menu Management" },
+          { value: "employees", label: "Employee Management" },
+          { value: "inventory", label: "Inventory Management" },
           { value: "reports", label: "Reports" },
-          { value: "employees", label: "Employees" },
         ].map((tab) => {
           const selected = activeTab === tab.value;
           return (
@@ -598,6 +614,16 @@ export default function ManagerDashboardPage() {
         </section>
       )}
 
+      {activeTab === "inventory" && <section role="tabpanel" aria-label="Inventory Management">
+        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:16}}><h2>Inventory Management</h2><button style={buttonStyle(colors.purpleDark,colors.white)} onClick={()=>openInventory('add')}>Add Supply</button></div>
+        {inventoryError && <p role="alert">{inventoryError}</p>}
+        <div style={{overflowX:'auto'}}><table style={tableStyle}><thead><tr>{['ID','Supply Name','Quantity','Units','Cost','Actions'].map(h=><th key={h} style={thStyle}>{h}</th>)}</tr></thead><tbody>
+        {supplies.map(item=><tr key={item.supply_id}><td style={tdStyle}>{item.supply_id}</td><td style={tdStyle}>{item.supply_name}</td><td style={tdStyle}>{item.supply_qty}</td><td style={tdStyle}>{item.supply_order_units}</td><td style={tdStyle}>{money(item.supply_cost)}</td><td style={tdStyle}><div style={{display:'flex',gap:6,flexWrap:'wrap'}}><button onClick={()=>openInventory('edit',item)}>Edit</button><button onClick={()=>openInventory('stock',item)}>Stock</button><button onClick={()=>deleteInventory(item)}>Delete</button></div></td></tr>)}
+        {!supplies.length && <tr><td colSpan={6} style={tdStyle}>No supplies to display.</td></tr>}</tbody></table></div>
+      </section>}
+      {inventoryDialog && <div style={{position:'fixed',inset:0,background:'rgba(0,0,0,.5)',zIndex:1200,display:'grid',placeItems:'center',padding:16}} onMouseDown={e=>{if(e.target===e.currentTarget)setInventoryDialog(null);}}><form role="dialog" aria-modal="true" aria-label="Inventory editor" onSubmit={saveInventory} style={{background:'white',padding:24,borderRadius:12,width:'min(430px,95vw)',display:'grid',gap:12}}><h3>{inventoryDialog.mode==='stock'?'Update Stock / Restock':inventoryDialog.mode==='add'?'Add Supply':'Edit Supply'}</h3>
+      {inventoryDialog.mode==='stock' ? <><label>Action <select style={inputStyle} value={stockAction} onChange={e=>setStockAction(e.target.value)}><option value="usage">Update Stock (new count)</option><option value="restock">Restock (amount added)</option></select></label><p>Current quantity: {inventoryDialog.item.supply_qty}</p><label>{stockAction==='usage'?'New counted quantity':'Quantity to add'} <input required type="number" min="0" style={inputStyle} value={inventoryForm.supply_qty} onChange={e=>setInventoryForm({...inventoryForm,supply_qty:e.target.value})}/></label></> : <>{[['supply_name','Supply Name','text'],['supply_order_units','Supply Units','text'],['supply_cost','Supply Cost','number'],...(inventoryDialog.mode==='add'?[['supply_qty','Initial Quantity','number']]:[])].map(([key,label,type])=><label key={key}>{label}<input required style={inputStyle} type={type} min={type==='number'?'0':undefined} step={key==='supply_cost'?'0.01':undefined} value={inventoryForm[key]??''} onChange={e=>setInventoryForm({...inventoryForm,[key]:e.target.value})}/></label>)}</>}
+      {inventoryError && <p role="alert">{inventoryError}</p>}<div style={{display:'flex',justifyContent:'flex-end',gap:8}}><button type="button" onClick={()=>setInventoryDialog(null)}>Cancel</button><button type="submit">Save</button></div></form></div>}
       {activeTab === "reports" && (
         <section role="tabpanel" aria-label="Reports section">
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "12px", marginBottom: "16px", alignItems: "end" }}>
@@ -609,15 +635,15 @@ export default function ManagerDashboardPage() {
                 ))}
               </select>
             </div>
-            {reportType !== "inventory" && (
+            {true && (
               <>
                 <div>
                   <label htmlFor="start-date" style={{ display: "block", marginBottom: "6px", fontSize: "13px", fontWeight: "600" }}>Start Date</label>
-                  <input id="start-date" type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} style={inputStyle} />
+                  <input id="start-date" type="date" min="2025-09-27" max={new Date().toLocaleDateString("en-CA")} value={startDate} onChange={(event) => setStartDate(event.target.value)} style={inputStyle} />
                 </div>
                 <div>
                   <label htmlFor="end-date" style={{ display: "block", marginBottom: "6px", fontSize: "13px", fontWeight: "600" }}>End Date</label>
-                  <input id="end-date" type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} style={inputStyle} />
+                  <input id="end-date" type="date" min="2025-09-27" max={new Date().toLocaleDateString("en-CA")} value={endDate} onChange={(event) => setEndDate(event.target.value)} style={inputStyle} />
                 </div>
               </>
             )}
@@ -691,7 +717,7 @@ export default function ManagerDashboardPage() {
                   <thead>
                     <tr>
                       {['Date', 'Orders', 'Revenue', 'Item Revenue'].map((heading) => (
-                        <th key={heading} scope="col" style={{ ...thStyle, position: "sticky", top: 0, zIndex: 1 }}>{heading}</th>
+                        <th key={heading} scope="col" style={{ ...thStyle, position: "sticky", top: 0, zIndex: 3, background: "#f3e8ff" }}>{heading}</th>
                       ))}
                     </tr>
                   </thead>
@@ -812,35 +838,12 @@ export default function ManagerDashboardPage() {
             </div>
           )}
 
-          {!reportLoading && !reportError && reportData?.type === "inventory" && (
-            <div style={{ overflowX: "auto" }}>
-              <table style={tableStyle}>
-                <thead>
-                  <tr>
-                    <th style={thStyle}>Supply</th>
-                    <th style={thStyle}>Quantity</th>
-                    <th style={thStyle}>Units</th>
-                    <th style={thStyle}>Cost</th>
-                    <th style={thStyle}>Recorded</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {reportData.payload.map((row, index) => (
-                    <tr key={index}>
-                      <td style={tdStyle}>{row.name}</td>
-                      <td style={tdStyle}>{row.qty}</td>
-                      <td style={tdStyle}>{row.units}</td>
-                      <td style={tdStyle}>{money(row.cost)}</td>
-                      <td style={tdStyle}>{row.recordedAt ? String(row.recordedAt).slice(0, 10) : "-"}</td>
-                    </tr>
-                  ))}
-                  {reportData.payload.length === 0 && (
-                    <tr>
-                      <td style={tdStyle} colSpan={5}>No inventory data.</td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
+          {!reportLoading && !reportError && reportData?.type === "inventory-history" && (
+            <div role="region" tabIndex={0} aria-label="Inventory history" style={{overflow:'auto',maxHeight:460}}>
+              <table style={tableStyle}><thead><tr>{['Supply ID','Supply Name','Quantity Change','Quantity After','Change Type','Recorded At'].map(h=><th key={h} style={{...thStyle,position:'sticky',top:0,background:'#f3e8ff'}}>{h}</th>)}</tr></thead><tbody>
+              {reportData.payload.map(r=><tr key={r.history_id}><td style={tdStyle}>{r.supply_id}</td><td style={tdStyle}>{r.supply_name}</td><td style={tdStyle}>{r.quantity_change > 0 ? '+' : ''}{r.quantity_change}</td><td style={tdStyle}>{r.quantity_after}</td><td style={tdStyle}>{r.change_type}</td><td style={tdStyle}>{new Date(r.recorded_at).toLocaleString()}</td></tr>)}
+              {!reportData.payload.length && <tr><td colSpan={6} style={tdStyle}>No inventory changes in this date range.</td></tr>}
+              </tbody></table>
             </div>
           )}
         </section>
@@ -1025,6 +1028,7 @@ export default function ManagerDashboardPage() {
                 style={inputStyle}
               />
             </div>
+            <div><label htmlFor="menu-description" style={{display:'block',fontWeight:600}}>Description (required, max 500 characters)</label><textarea id="menu-description" required maxLength={500} rows={4} style={{...inputStyle,resize:'vertical'}} value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/><small>{form.description.length}/500 characters</small></div>
             {menuError && <div style={{ color: "#b91c1c", fontWeight: "600" }} aria-live="assertive">{menuError}</div>}
             <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "8px" }}>
               <button type="button" onClick={resetForm} style={buttonStyle(colors.grayBg, colors.black, `1px solid ${colors.grayBorder}`)}>

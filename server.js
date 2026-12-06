@@ -40,11 +40,11 @@ app.use(express.json());
 
 // PostgreSQL Connection Pool Configuration Matrix
 const pool = new Pool({
-  host: 'csce-315-db.engr.tamu.edu',
+  host: process.env.PGHOST || 'csce-315-db.engr.tamu.edu',
   port: 5432,
-  database: 'squad_12_db',
-  user: 'squad_12',
-  password: 'Boba26$$$$',
+  database: process.env.PGDATABASE || 'squad_12_db',
+  user: process.env.PGUSER || 'squad_12',
+  password: process.env.PG_PASSWORD || process.env.PGPASSWORD,
   ssl: {
     rejectUnauthorized: false
   }
@@ -329,16 +329,17 @@ function reportDateRange(req) {
 
 // POST API: Add a new menu item
 app.post('/api/menu', async (req, res) => {
-  const { item_name, item_cal, item_cost, item_category, base_item_type, temperature } = req.body || {};
+  const { item_name, item_cal, item_cost, item_category, base_item_type, temperature, description } = req.body || {};
+  if (!String(description || '').trim() || String(description).length > 500) return res.status(400).json({error:'Description must contain 1–500 characters'});
   if (item_category !== 'topping' && !['Hot','Iced','User Preference'].includes(temperature)) return res.status(400).json({ error: 'Select a valid temperature' });
   if (!item_name || !item_category) {
     return res.status(400).json({ error: 'item_name and item_category are required' });
   }
   try {
     const result = await pool.query(
-      `INSERT INTO menu (item_name, item_cal, item_cost, item_category, base_item_type, temperature)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
-      [String(item_name).trim(), Number(item_cal) || 0, Number(item_cost) || 0, String(item_category).trim(), base_item_type ? String(base_item_type).trim() : null, item_category === "topping" ? "none" : temperature]
+      `INSERT INTO menu (item_name, item_cal, item_cost, item_category, base_item_type, temperature, description)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+      [String(item_name).trim(), Number(item_cal) || 0, Number(item_cost) || 0, String(item_category).trim(), base_item_type ? String(base_item_type).trim() : null, item_category === "topping" ? "none" : temperature, String(description).trim()]
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
@@ -351,7 +352,7 @@ app.post('/api/menu', async (req, res) => {
 app.put('/api/menu/:id', async (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (Number.isNaN(id)) return res.status(400).json({ error: 'Invalid item id' });
-  const { item_name, item_cal, item_cost, item_category, base_item_type, temperature } = req.body || {};
+  const { item_name, item_cal, item_cost, item_category, base_item_type, temperature, description } = req.body || {};
   const fields = [];
   const values = [];
   let idx = 1;
@@ -362,6 +363,7 @@ app.put('/api/menu/:id', async (req, res) => {
   if (base_item_type !== undefined) { fields.push(`base_item_type = $${idx++}`); values.push(base_item_type === null || base_item_type === '' ? null : String(base_item_type).trim()); }
   if (temperature !== undefined && !['Hot','Iced','User Preference','none'].includes(temperature)) return res.status(400).json({ error: 'Invalid temperature' });
   if (temperature !== undefined) { fields.push(`temperature = $${idx++}`); values.push(item_category === "topping" ? "none" : temperature); }
+  if (description !== undefined) { if (!String(description).trim() || String(description).length > 500) return res.status(400).json({error:'Description must contain 1–500 characters'}); fields.push(`description = $${idx++}`); values.push(String(description).trim()); }
   if (fields.length === 0) return res.status(400).json({ error: 'No fields to update' });
   values.push(id);
   try {
@@ -547,6 +549,61 @@ app.get('/api/reports/inventory', async (_req, res) => {
     console.error('Inventory report failure:', err);
     res.status(500).json({ error: 'Failed to generate inventory report' });
   }
+});
+
+
+// Inventory mutations use a transaction so stock and audit history cannot diverge.
+const inventoryFields = (body) => {
+  const name = String(body.supply_name || '').trim();
+  const units = String(body.supply_order_units || '').trim();
+  const cost = Number(body.supply_cost);
+  if (!name || name.length > 100 || !units || units.length > 50 || !Number.isFinite(cost) || cost < 0) throw new Error('Provide a valid supply name, units and nonnegative cost.');
+  return {name, units, cost};
+};
+const validQty = value => Number.isSafeInteger(Number(value)) && Number(value) >= 0 && value !== '' && value != null;
+async function inventoryTransaction(fn) {
+  const client = await pool.connect();
+  try { await client.query('BEGIN'); const result = await fn(client); await client.query('COMMIT'); return result; }
+  catch (e) { await client.query('ROLLBACK'); throw e; }
+  finally { client.release(); }
+}
+const inventoryFailure = (res, e) => { console.error('Inventory operation:',e); res.status(e.message?.includes('valid') || e.message?.includes('quantity') || e.message?.includes('stock') ? 400 : 500).json({error:e.message}); };
+app.get('/api/inventory', async (_req,res) => {
+  try { const r=await pool.query('SELECT * FROM inventory WHERE is_active = TRUE ORDER BY supply_name'); res.json(r.rows); }
+  catch(e){inventoryFailure(res,e);}
+});
+app.post('/api/inventory', async (req,res) => {
+  try {
+    const f=inventoryFields(req.body); if(!validQty(req.body.supply_qty)) throw new Error('Invalid quantity');
+    const row=await inventoryTransaction(async c=>{
+      const r=await c.query(`INSERT INTO inventory (supply_id,supply_name,supply_qty,supply_order_units,supply_cost,change_type,recorded_at,is_active) VALUES ((SELECT COALESCE(MAX(supply_id),0)+1 FROM inventory),$1,$2,$3,$4,'added item',NOW(),TRUE) RETURNING *`,[f.name,Number(req.body.supply_qty),f.units,f.cost]);
+      await c.query(`INSERT INTO inventory_history(supply_id,quantity_change,quantity_after,change_type,recorded_at) VALUES ($1,$2,$2,'added item',NOW())`,[r.rows[0].supply_id,r.rows[0].supply_qty]); return r.rows[0];
+    }); res.status(201).json(row);
+  } catch(e){inventoryFailure(res,e);}
+});
+app.put('/api/inventory/:id',async(req,res)=>{
+  try { const f=inventoryFields(req.body); const row=await inventoryTransaction(async c=>{
+    const r=await c.query(`UPDATE inventory SET supply_name=$1,supply_order_units=$2,supply_cost=$3,change_type='edited item',recorded_at=NOW() WHERE supply_id=$4 AND is_active=TRUE RETURNING *`,[f.name,f.units,f.cost,req.params.id]);
+    if(!r.rowCount) throw new Error('Supply not found'); await c.query(`INSERT INTO inventory_history(supply_id,quantity_change,quantity_after,change_type,recorded_at) VALUES ($1,0,$2,'edited item',NOW())`,[req.params.id,r.rows[0].supply_qty]); return r.rows[0]; }); res.json(row);
+  }catch(e){inventoryFailure(res,e);}
+});
+app.delete('/api/inventory/:id',async(req,res)=>{
+  try {await inventoryTransaction(async c=>{ const r=await c.query(`UPDATE inventory SET is_active=FALSE,change_type='deleted item',recorded_at=NOW() WHERE supply_id=$1 AND is_active=TRUE RETURNING supply_qty`,[req.params.id]); if(!r.rowCount) throw new Error('Supply not found'); await c.query(`INSERT INTO inventory_history(supply_id,quantity_change,quantity_after,change_type,recorded_at) VALUES ($1,0,$2,'deleted item',NOW())`,[req.params.id,r.rows[0].supply_qty]); }); res.json({success:true});}catch(e){inventoryFailure(res,e);}
+});
+app.post('/api/inventory/:id/stock',async(req,res)=>{
+  try {const {action,quantity}=req.body||{}; if(!['usage','restock'].includes(action)||!validQty(quantity)) throw new Error('Invalid stock quantity or action');
+    const row=await inventoryTransaction(async c=>{
+      const locked=await c.query('SELECT * FROM inventory WHERE supply_id=$1 AND is_active=TRUE FOR UPDATE',[req.params.id]); if(!locked.rowCount) throw new Error('Supply not found');
+      const old=locked.rows[0].supply_qty; const after=action==='restock'?old+Number(quantity):Number(quantity);
+      if(action==='usage' && after>old) throw new Error('Stock count cannot exceed current quantity; use Restock');
+      const change=after-old;
+      const updated=await c.query('UPDATE inventory SET supply_qty=$1,change_type=$2,recorded_at=NOW() WHERE supply_id=$3 RETURNING *',[after,action,req.params.id]);
+      await c.query('INSERT INTO inventory_history(supply_id,quantity_change,quantity_after,change_type,recorded_at) VALUES ($1,$2,$3,$4,NOW())',[req.params.id,change,after,action]);return updated.rows[0];
+    });res.json(row);
+  }catch(e){inventoryFailure(res,e);}
+});
+app.get('/api/reports/inventory-history',async(req,res)=>{
+  try {const {start,end}=reportDateRange(req); const r=await pool.query(`SELECT h.history_id,h.supply_id,COALESCE(i.supply_name,'Deleted supply') AS supply_name,h.quantity_change,h.quantity_after,h.change_type,h.recorded_at FROM inventory_history h LEFT JOIN inventory i ON i.supply_id=h.supply_id WHERE h.recorded_at >= $1::date AND h.recorded_at < ($2::date + INTERVAL '1 day') ORDER BY h.recorded_at DESC,h.history_id DESC`,[start,end]);res.json(r.rows);}catch(e){inventoryFailure(res,e);}
 });
 
 // Customer kiosk checkout (separate from the cashier endpoint)

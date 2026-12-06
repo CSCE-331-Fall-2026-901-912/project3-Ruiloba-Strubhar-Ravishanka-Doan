@@ -89,9 +89,7 @@ export default function KioskDrinkMenu({ drinks, category, setCategory, onSelect
             <small style={isHighContrast ? { color: '#ffffff', textDecoration: 'underline', fontWeight: '700' } : {}}>
               {drink.item_cal != null ? `${drink.item_cal} cal` : 'Freshly made'}
             </small>
-            <small className="pg-drink-description" style={isHighContrast ? { color: '#ffffff', fontWeight: '700' } : {}}>
-              {drink.description?.trim() || 'Freshly made and ready to customize.'}
-            </small>
+
             <b style={isHighContrast ? { color: '#ffb3df', fontSize: '1.3rem', fontWeight: '900' } : {}}>{money(drink.item_cost)}</b>
           </span>
         </button>
