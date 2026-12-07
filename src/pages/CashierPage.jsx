@@ -1,4 +1,4 @@
-import { menuTemperature, initialTemperature } from "../utils/drinkOptions.js";
+import { menuTemperature, initialTemperature, isSlushBaseType } from "../utils/drinkOptions.js";
 import React, { useState, useEffect, useRef } from "react";
 import useOrder from "../hooks/useOrder.js";
 
@@ -262,13 +262,16 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
   const handleEditItemClick = (item, idx) => {
     setEditingIndex(idx);
     const name = item.drink_name || item.item_name;
+    const menuDrink = drinksList.find(d => Number(d.itemid) === Number(item.id));
+    const baseItemType = item.base_item_type || menuDrink?.base_item_type;
     setActiveCustomization({
       itemid: item.id,
       item_name: name,
-      item_cost: item.item_cost, temperature: item.menuTemperature || item.temperature
+      item_cost: item.item_cost, temperature: item.menuTemperature || item.temperature,
+      base_item_type: baseItemType
     });
     setSelectedTemperature(item.temperature || "Iced");
-    setSelectedIce(item.iceLevel || "Regular");
+    setSelectedIce(isSlushBaseType(baseItemType) ? "Regular" : (item.iceLevel || "Regular"));
     setSelectedSweetness(Math.round((item.sweetnessLevel ?? 100) / 20) * 20);
     setSelectedSize(item.size);
     const existingToppings = Array.isArray(item.toppings) ? item.toppings : (item.topping && item.topping !== "None" ? String(item.topping).split(",").map(value => value.trim()).filter(Boolean) : []);
@@ -304,7 +307,8 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
     setActiveCustomization({
       itemid: drink.itemid,
       item_name: drink.item_name || "Unnamed Drink",
-      item_cost: drink.item_cost || 0, temperature: drink.temperature
+      item_cost: drink.item_cost || 0, temperature: drink.temperature,
+      base_item_type: drink.base_item_type ?? null
     });
   };
 
@@ -337,6 +341,7 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
     : fontScale >= 1.1
       ? "repeat(2, minmax(0, 1fr))"
       : "repeat(auto-fill, minmax(min(180px, 100%), 1fr))";
+  const isSlushCustomization = isSlushBaseType(activeCustomization?.base_item_type);
 
   return (
     <main className="content-page" style={{ padding: "24px", fontFamily: "'Inter', system-ui, sans-serif", backgroundColor: colors.white, minHeight: "100vh", color: colors.black }}>
@@ -763,7 +768,11 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
               {menuTemperature(activeCustomization.temperature) === 'User Preference' && <label>Temperature
                 <select value={selectedTemperature} onChange={event => setSelectedTemperature(event.target.value)}><option value="Hot">Hot</option><option value="Iced">Iced</option></select>
               </label>}
-              {selectedTemperature === 'Iced' && <fieldset><legend>Ice level</legend><div className="cashier-ice-options">{['None', 'Less', 'Regular', 'More'].map(level => <label key={level}><input type="radio" name="cashier-ice" checked={selectedIce === level} onChange={() => setSelectedIce(level)} />{level}</label>)}</div></fieldset>}
+              {selectedTemperature === 'Iced' && (isSlushCustomization ? (
+                <p role="status" style={{ margin: "0 0 12px 0", fontSize: "14px", fontWeight: "600", color: colors.purpleDark }}>Ice level: Regular (fixed for slush drinks)</p>
+              ) : (
+                <fieldset><legend>Ice level</legend><div className="cashier-ice-options">{['None', 'Less', 'Regular', 'More'].map(level => <label key={level}><input type="radio" name="cashier-ice" checked={selectedIce === level} onChange={() => setSelectedIce(level)} />{level}</label>)}</div></fieldset>
+              ))}
               <label>Sweetness: <output>{selectedSweetness}%</output><input type="range" min="0" max="100" step="20" value={selectedSweetness} onChange={event => setSelectedSweetness(Number(event.target.value))} /></label>
             </div>
             <div style={{ marginBottom: "20px" }}>
@@ -856,7 +865,8 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
                       topping: toppingLabel,
                       toppings: uniqueToppings,
                       quantity: originalQuantity,
-                      temperature: selectedTemperature, iceLevel: selectedTemperature === "Iced" ? selectedIce : null, sweetnessLevel: selectedSweetness, menuTemperature: activeCustomization.temperature
+                      temperature: selectedTemperature, iceLevel: selectedTemperature === "Iced" ? (isSlushCustomization ? "Regular" : selectedIce) : null, sweetnessLevel: selectedSweetness, menuTemperature: activeCustomization.temperature,
+                      base_item_type: activeCustomization.base_item_type ?? null
                     });
                   } else {
                     order.addDrink(
@@ -864,11 +874,12 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
                         itemid: activeCustomization.itemid,
                         item_name: activeCustomization.item_name,
                         drink_name: activeCustomization.item_name,
-                        item_cost: combinedCost
+                        item_cost: combinedCost,
+                        base_item_type: activeCustomization.base_item_type ?? null
                       },
                       selectedSize,
                       uniqueToppings,
-                      { temperature: selectedTemperature, iceLevel: selectedTemperature === "Iced" ? selectedIce : null, sweetnessLevel: selectedSweetness }
+                      { temperature: selectedTemperature, iceLevel: selectedTemperature === "Iced" ? (isSlushCustomization ? "Regular" : selectedIce) : null, sweetnessLevel: selectedSweetness }
                     );
                   }
 

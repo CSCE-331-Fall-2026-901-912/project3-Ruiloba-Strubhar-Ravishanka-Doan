@@ -283,7 +283,9 @@ app.get('/api/kiosk/drink-photo', async (req, res) => {
 });
 
 // Validate the requested options against the menu item's permitted temperature.
-function drinkCustomization(menuTemperature, selection) {
+function isSlushBaseType(value) { return String(value || '').trim().toLowerCase().includes('slush'); }
+
+function drinkCustomization(menuTemperature, selection, baseItemType) {
   const allowed = String(menuTemperature || 'User Preference').toLowerCase().trim();
   const requested = String(selection.temperature || (allowed === 'hot' ? 'hot' : 'iced')).toLowerCase().trim();
   if (!['hot', 'iced'].includes(requested) || (allowed === 'hot' && requested !== 'hot') || (allowed === 'iced' && requested !== 'iced')) {
@@ -294,12 +296,13 @@ function drinkCustomization(menuTemperature, selection) {
   if (!Number.isInteger(sweetness) || sweetness < 0 || sweetness > 100) {
     throw new Error('Invalid sweetness level');
   }
+  const isSlush = isSlushBaseType(baseItemType);
   const rawIce = String(selection.iceLevel ?? 'Regular').trim();
   const normalizedIce = rawIce
     ? rawIce.charAt(0).toUpperCase() + rawIce.slice(1).toLowerCase()
     : 'Regular';
   const ice = requested === 'iced'
-    ? (['None', 'Less', 'Regular', 'More'].includes(normalizedIce) ? normalizedIce : null)
+    ? (isSlush ? 'Regular' : (['None', 'Less', 'Regular', 'More'].includes(normalizedIce) ? normalizedIce : null))
     : 'none';
   if (requested === 'iced' && ice === null) {
     throw new Error('Invalid ice level');
@@ -344,10 +347,10 @@ app.post('/api/orders', async (req, res) => {
       const itemId = Number(item.id ?? item.itemid ?? item.drinkId);
       const drinkName = item.drink_name || item.item_name || item.drinkName;
       const menuRow = Number.isInteger(itemId) && itemId > 0
-        ? await client.query('SELECT temperature FROM menu WHERE itemid = $1', [itemId])
-        : await client.query('SELECT temperature FROM menu WHERE LOWER(item_name) = LOWER($1) LIMIT 1', [drinkName]);
+        ? await client.query('SELECT temperature, base_item_type FROM menu WHERE itemid = $1', [itemId])
+        : await client.query('SELECT temperature, base_item_type FROM menu WHERE LOWER(item_name) = LOWER($1) LIMIT 1', [drinkName]);
       if (!menuRow.rows.length) throw new Error('Drink not found');
-      const customization = drinkCustomization(menuRow.rows[0].temperature, item);
+      const customization = drinkCustomization(menuRow.rows[0].temperature, item, menuRow.rows[0].base_item_type);
 
       const insertQuery = `
         INSERT INTO order_history (
@@ -699,10 +702,10 @@ app.post('/api/kiosk/orders', async (req, res) => {
       const rawToppingIds = Array.isArray(item.toppingIds) ? item.toppingIds : (item.toppingId == null ? [] : [item.toppingId]);
       const toppingIds = [...new Set(rawToppingIds.map(Number))];
       if (!Number.isSafeInteger(drinkId) || drinkId < 1 || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 100 || !['M', 'L'].includes(size) || toppingIds.some(id => !Number.isSafeInteger(id) || id < 1)) throw new Error('Invalid drink selection');
-      const drinkResult = await client.query("SELECT item_name, item_cost, temperature FROM menu WHERE itemid = $1 AND item_category IN ('base_drink', 'seasonal_drink')", [drinkId]);
+      const drinkResult = await client.query("SELECT item_name, item_cost, temperature, base_item_type FROM menu WHERE itemid = $1 AND item_category IN ('base_drink', 'seasonal_drink')", [drinkId]);
       if (!drinkResult.rows.length) throw new Error('Drink not found');
       const drink = drinkResult.rows[0];
-      const customization = drinkCustomization(drink.temperature, item);
+      const customization = drinkCustomization(drink.temperature, item, drink.base_item_type);
       let toppingNames = [], toppingCents = 0;
       for (const toppingId of toppingIds) {
         const toppingResult = await client.query("SELECT item_name, item_cost FROM menu WHERE itemid = $1 AND item_category = 'topping'", [toppingId]);

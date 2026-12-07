@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { isSlushBaseType } from '../utils/drinkOptions.js';
 const round = n => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 const makeItem = ({drink,toppings,size,quantity,temperature,iceLevel,sweetnessLevel}) => {
   const drinkId = Number(drink.itemid);
@@ -7,7 +8,7 @@ const makeItem = ({drink,toppings,size,quantity,temperature,iceLevel,sweetnessLe
   const toppingNames = selected.map(t => t.item_name);
   const toppingPrice = selected.reduce((sum,t) => sum + Number(t.item_cost ?? 0), 0);
   const actualTemperature = temperature === 'Hot' ? 'Hot' : 'Iced';
-  const actualIce = actualTemperature === 'Iced' ? (iceLevel || 'Regular') : null;
+  const actualIce = actualTemperature === 'Iced' ? (isSlushBaseType(drink.base_item_type) ? 'Regular' : (iceLevel || 'Regular')) : null;
   const actualSweetness = sweetnessLevel == null ? 100 : Number(sweetnessLevel);
   return {key: `${drinkId}:${size}:${toppingIds.join(',') || 'none'}:${actualTemperature}:${actualIce || 'none'}:${actualSweetness}`, temperature: actualTemperature, iceLevel: actualIce, sweetnessLevel: actualSweetness, drinkId, drinkName: drink.item_name, drinkPrice: Number(drink.item_cost), toppingIds, toppingNames, toppingPrice: Number(toppingPrice), size, quantity: Number(quantity)};
 };

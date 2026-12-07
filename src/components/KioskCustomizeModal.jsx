@@ -1,4 +1,4 @@
-import { menuTemperature, initialTemperature } from '../utils/drinkOptions.js';
+import { menuTemperature, initialTemperature, isSlushBaseType } from '../utils/drinkOptions.js';
 import DrinkAnimation from './DrinkAnimation.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 
@@ -17,8 +17,9 @@ export default function KioskCustomizeModal({
   const [size, setSize] = useState(editingItem?.size ?? 'M');
   const [quantity, setQuantity] = useState(editingItem?.quantity ?? 1);
   const allowedTemperature = menuTemperature(drink.temperature);
+  const isSlushDrink = isSlushBaseType(drink.base_item_type);
   const [temperature, setTemperature] = useState(editingItem?.temperature ?? initialTemperature(drink.temperature));
-  const [iceLevel, setIceLevel] = useState(editingItem?.iceLevel ?? 'Regular');
+  const [iceLevel, setIceLevel] = useState(isSlushDrink ? 'Regular' : (editingItem?.iceLevel ?? 'Regular'));
   const [sweetnessLevel, setSweetnessLevel] = useState(Math.max(0, Math.min(100, Math.round((editingItem?.sweetnessLevel ?? 100) / 20) * 20)));
   const [descriptionTopping, setDescriptionTopping] = useState(null);
   const [sealing, setSealing] = useState(false);
@@ -124,7 +125,7 @@ export default function KioskCustomizeModal({
 
         <div className="pg-customize-layout">
           <div className="pg-customize-preview">
-            <DrinkAnimation baseDrink={drink} toppings={selectedToppings} size={size} sealing={sealing} temperature={temperature} iceLevel={iceLevel} />
+            <DrinkAnimation baseDrink={drink} toppings={selectedToppings} size={size} sealing={sealing} temperature={temperature} iceLevel={isSlushDrink ? 'Regular' : iceLevel} />
             <div className="pg-drink-options">
               {allowedTemperature === 'User Preference' && (
                 <fieldset className="pg-option-field" style={{ border: "none", padding: 0, margin: 0 }}>
@@ -173,10 +174,14 @@ export default function KioskCustomizeModal({
                   </div>
                 </fieldset>
               )}
-              {temperature === 'Iced' && <fieldset className="pg-ice-field">
-                <legend>Ice level</legend>
-                <div className="pg-ice-options">{['None', 'Less', 'Regular', 'More'].map(level => <label key={level}><input type="radio" name="pg-ice" value={level} checked={iceLevel === level} onChange={() => setIceLevel(level)} />{level}</label>)}</div>
-              </fieldset>}
+              {temperature === 'Iced' && (isSlushDrink ? (
+                <p className="pg-muted" role="status"><strong>Ice level:</strong> Regular (fixed for slush drinks)</p>
+              ) : (
+                <fieldset className="pg-ice-field">
+                  <legend>Ice level</legend>
+                  <div className="pg-ice-options">{['None', 'Less', 'Regular', 'More'].map(level => <label key={level}><input type="radio" name="pg-ice" value={level} checked={iceLevel === level} onChange={() => setIceLevel(level)} />{level}</label>)}</div>
+                </fieldset>
+              ))}
               <div className="pg-option-field">
                 <label htmlFor="pg-sweetness">Sweetness: <output htmlFor="pg-sweetness">{sweetnessLevel}%</output></label>
                 <input id="pg-sweetness" type="range" min="0" max="100" step="20" value={sweetnessLevel} onChange={event => setSweetnessLevel(Number(event.target.value))} />
@@ -419,7 +424,7 @@ export default function KioskCustomizeModal({
               onClick={() => {
                 if (sealing) return;
                 setSealing(true);
-                sealTimer.current = setTimeout(() => onAdd({ drink, toppings: selectedToppings, size, quantity, temperature, iceLevel: temperature === "Iced" ? iceLevel : null, sweetnessLevel }), 1000);
+                sealTimer.current = setTimeout(() => onAdd({ drink, toppings: selectedToppings, size, quantity, temperature, iceLevel: temperature === "Iced" ? (isSlushDrink ? 'Regular' : iceLevel) : null, sweetnessLevel }), 1000);
               }}
               disabled={sealing}
               aria-label={`${editingItem ? 'Save changes' : 'Add to order'}. Total price is $${(unit * quantity).toFixed(2)}`}

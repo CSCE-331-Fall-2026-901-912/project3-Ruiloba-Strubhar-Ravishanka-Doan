@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { isSlushBaseType } from "../utils/drinkOptions.js";
 
 export default function useOrder() {
   const [items, setItems] = useState([]);
@@ -12,9 +13,12 @@ export default function useOrder() {
       .filter(value => value && value !== 'None');
     const uniqueToppings = [...new Set(toppingList)].sort();
     const toppingLabel = uniqueToppings.join(', ') || 'None';
+    const actualIce = options.temperature === 'Iced'
+      ? (isSlushBaseType(drink.base_item_type) ? 'Regular' : (options.iceLevel || 'Regular'))
+      : null;
     setItems((prevItems) => {
       const existingIndex = prevItems.findIndex(
-        (i) => i.drink_name === drink.item_name && i.size === size && (i.topping || 'None') === toppingLabel && i.temperature === options.temperature && i.iceLevel === options.iceLevel && i.sweetnessLevel === options.sweetnessLevel
+        (i) => i.drink_name === drink.item_name && i.size === size && (i.topping || 'None') === toppingLabel && i.temperature === options.temperature && i.iceLevel === actualIce && i.sweetnessLevel === options.sweetnessLevel
       );
 
       if (existingIndex > -1) {
@@ -33,7 +37,8 @@ export default function useOrder() {
           topping: toppingLabel,
           toppings: uniqueToppings,
           quantity: 1,
-          temperature: options.temperature, iceLevel: options.iceLevel, sweetnessLevel: options.sweetnessLevel,
+          temperature: options.temperature, iceLevel: actualIce, sweetnessLevel: options.sweetnessLevel,
+          base_item_type: drink.base_item_type ?? null,
         },
       ];
     });
