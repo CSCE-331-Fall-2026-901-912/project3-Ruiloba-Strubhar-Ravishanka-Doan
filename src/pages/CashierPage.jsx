@@ -250,7 +250,8 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
         // Scroll the entire window/page back to the top cleanly
         window.scrollTo({ top: 0, behavior: "smooth" });
       } else {
-        alert("Server failed to accept ticket parameters.");
+        const data = await response.json();
+        alert(data.error || "Server failed to accept ticket parameters.");
       }
     } catch (err) {
       console.error(err);

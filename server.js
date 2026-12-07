@@ -339,6 +339,7 @@ app.post('/api/orders', async (req, res) => {
   try {
     await client.query('BEGIN');
     await client.query('SELECT pg_advisory_xact_lock($1)', [3312026]);
+    const drinkInventoryNeeds = { mediumCups: 0, largeCups: 0, lids: 0 };
 
     // Generate the next incremental order identity signature securely
     const idResult = await client.query('SELECT MAX(orderid) FROM order_history');
@@ -363,6 +364,15 @@ app.post('/api/orders', async (req, res) => {
       if (!menuRow.rows.length) throw new Error('Drink not found');
       const menuItem = menuRow.rows[0];
       const isFood = menuItem.item_category === 'food';
+      if (!isFood) {
+        const quantity = Number(item.quantity);
+        if (!Number.isSafeInteger(quantity) || quantity < 1) throw new Error('Invalid drink quantity');
+        const size = String(item.size || '').toUpperCase();
+        if (!['M', 'L'].includes(size)) throw new Error('Invalid drink selection');
+        drinkInventoryNeeds.lids += quantity;
+        if (size === 'M') drinkInventoryNeeds.mediumCups += quantity;
+        if (size === 'L') drinkInventoryNeeds.largeCups += quantity;
+      }
       const customization = isFood
         ? noDrinkCustomization
         : drinkCustomization(menuItem.temperature, item, menuItem.base_item_type);
@@ -395,13 +405,15 @@ app.post('/api/orders', async (req, res) => {
 
       await client.query(insertQuery, values);
     }
+    await deductDrinkInventory(client, drinkInventoryNeeds);
 
     await client.query('COMMIT');
     res.status(201).json({ success: true, orderId: newOrderId });
   } catch (err) {
     await client.query('ROLLBACK');
     console.error("Order processing pipeline failure:", err);
-    res.status(500).json({ error: 'Order processing pipeline failure' });
+    const clientError = err.message?.startsWith('Insufficient stock') || err.message === 'Invalid drink quantity' || err.message === 'Invalid drink selection';
+    res.status(clientError ? 400 : 500).json({ error: clientError ? err.message : 'Order processing pipeline failure' });
   } finally {
     client.release();
   }
@@ -659,6 +671,46 @@ async function inventoryTransaction(fn) {
   finally { client.release(); }
 }
 const inventoryFailure = (res, e) => { console.error('Inventory operation:', e); res.status(e.message?.includes('valid') || e.message?.includes('quantity') || e.message?.includes('stock') ? 400 : 500).json({ error: e.message }); };
+async function deductDrinkInventory(client, needs) {
+  const deductions = [
+    { key: 'mediumCups', names: ['m_cups'], amount: needs.mediumCups, label: 'Medium cups (m_cups)' },
+    { key: 'largeCups', names: ['l_cups'], amount: needs.largeCups, label: 'Large cups (l_cups)' },
+    { key: 'lids', names: ['lids'], amount: needs.lids, label: 'Lids (lids)' }
+  ].filter(item => item.amount > 0);
+  if (!deductions.length) return;
+
+  for (const deduction of deductions) {
+    const result = await client.query(
+      `SELECT supply_id, supply_name, supply_qty
+       FROM inventory
+       WHERE is_active = TRUE AND LOWER(supply_name) = ANY($1::text[])
+       FOR UPDATE`,
+      [deduction.names]
+    );
+    if (!result.rowCount) throw new Error(`Insufficient stock for ${deduction.label}: inventory item is unavailable`);
+    const supply = result.rows[0];
+    const current = Number(supply.supply_qty);
+    if (!Number.isSafeInteger(current) || current < deduction.amount) {
+      throw new Error(`Insufficient stock for ${deduction.label}`);
+    }
+  }
+
+  for (const deduction of deductions) {
+    const updated = await client.query(
+      `UPDATE inventory
+       SET supply_qty = supply_qty - $1, change_type = 'usage', recorded_at = NOW()
+       WHERE is_active = TRUE AND LOWER(supply_name) = ANY($2::text[])
+       RETURNING supply_id, supply_qty`,
+      [deduction.amount, deduction.names]
+    );
+    if (!updated.rowCount) throw new Error(`Insufficient stock for ${deduction.label}: inventory item is unavailable`);
+    await client.query(
+      `INSERT INTO inventory_history(supply_id,quantity_change,quantity_after,change_type,recorded_at)
+       VALUES ($1,$2,$3,'usage',NOW())`,
+      [updated.rows[0].supply_id, -deduction.amount, updated.rows[0].supply_qty]
+    );
+  }
+}
 app.get('/api/inventory', async (_req, res) => {
   try { const r = await pool.query('SELECT * FROM inventory WHERE is_active = TRUE ORDER BY supply_name'); res.json(r.rows); }
   catch (e) { inventoryFailure(res, e); }
@@ -685,11 +737,10 @@ app.delete('/api/inventory/:id', async (req, res) => {
 });
 app.post('/api/inventory/:id/stock', async (req, res) => {
   try {
-    const { action, quantity } = req.body || {}; if (!['usage', 'restock'].includes(action) || !validQty(quantity)) throw new Error('Invalid stock quantity or action');
+    const { action = 'restock', quantity } = req.body || {}; if (action !== 'restock' || !validQty(quantity)) throw new Error('Invalid restock quantity or action');
     const row = await inventoryTransaction(async c => {
       const locked = await c.query('SELECT * FROM inventory WHERE supply_id=$1 AND is_active=TRUE FOR UPDATE', [req.params.id]); if (!locked.rowCount) throw new Error('Supply not found');
-      const old = locked.rows[0].supply_qty; const after = action === 'restock' ? old + Number(quantity) : Number(quantity);
-      if (action === 'usage' && after > old) throw new Error('Stock count cannot exceed current quantity; use Restock');
+      const old = locked.rows[0].supply_qty; const after = old + Number(quantity);
       const change = after - old;
       const updated = await c.query('UPDATE inventory SET supply_qty=$1,change_type=$2,recorded_at=NOW() WHERE supply_id=$3 RETURNING *', [after, action, req.params.id]);
       await c.query('INSERT INTO inventory_history(supply_id,quantity_change,quantity_after,change_type,recorded_at) VALUES ($1,$2,$3,$4,NOW())', [req.params.id, change, after, action]); return updated.rows[0];
@@ -748,6 +799,15 @@ app.post('/api/kiosk/orders', async (req, res) => {
     const taxCents = Math.round(subtotalCents * 0.0825);
     const appliedDiscountCents = Math.min(rawDiscountCents, subtotalCents + taxCents);
     const totalCents = Math.max(0, subtotalCents + taxCents - appliedDiscountCents + tipCents);
+    const drinkInventoryNeeds = { mediumCups: 0, largeCups: 0, lids: 0 };
+    for (const line of lines) {
+      if (line.size) {
+        drinkInventoryNeeds.lids += line.quantity;
+        if (line.size === 'M') drinkInventoryNeeds.mediumCups += line.quantity;
+        if (line.size === 'L') drinkInventoryNeeds.largeCups += line.quantity;
+      }
+    }
+    await deductDrinkInventory(client, drinkInventoryNeeds);
 
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i], last = i === lines.length - 1;
@@ -769,7 +829,9 @@ app.post('/api/kiosk/orders', async (req, res) => {
   } catch (error) {
     if (client) await client.query('ROLLBACK');
     console.error('Kiosk order error:', error);
-    res.status(['Invalid drink selection', 'Drink not found', 'Topping not found', 'Toppings are not available for food', 'Invalid price', 'Invalid temperature selection', 'Invalid sweetness level', 'Invalid ice level'].includes(error.message) ? 400 : 500).json({ error: ['Invalid drink selection', 'Drink not found', 'Topping not found', 'Toppings are not available for food', 'Invalid price', 'Invalid temperature selection', 'Invalid sweetness level', 'Invalid ice level'].includes(error.message) ? error.message : 'Unable to save kiosk order' });
+    const clientErrors = ['Invalid drink selection', 'Drink not found', 'Topping not found', 'Toppings are not available for food', 'Invalid price', 'Invalid temperature selection', 'Invalid sweetness level', 'Invalid ice level'];
+    const isClientError = clientErrors.includes(error.message) || error.message?.startsWith('Insufficient stock');
+    res.status(isClientError ? 400 : 500).json({ error: isClientError ? error.message : 'Unable to save kiosk order' });
   } finally { if (client) client.release(); }
 });
 
