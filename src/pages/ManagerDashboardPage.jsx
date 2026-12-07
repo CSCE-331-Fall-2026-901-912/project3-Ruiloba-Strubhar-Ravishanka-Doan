@@ -670,11 +670,9 @@ export default function ManagerDashboardPage() {
 
           {!reportLoading && !reportError && reportData?.type === "sales-summary" && (
             <div>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "12px", marginBottom: "16px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: "12px", marginBottom: "12px" }}>
                 {[
                   ["Total Orders", reportData.payload.totalOrders],
-                  ["Total Revenue", money(reportData.payload.totalRevenue)],
-                  ["Item Revenue", money(reportData.payload.itemRevenue)],
                   ["Tax", money(reportData.payload.tax)],
                   ["Tips", money(reportData.payload.tips)],
                   ["Average Order", money(reportData.payload.averageOrder)],
@@ -682,6 +680,26 @@ export default function ManagerDashboardPage() {
                   <div key={label} style={{ padding: "16px", borderRadius: "12px", border: `1px solid ${colors.grayBorder}`, background: colors.grayBg }}>
                     <p style={{ margin: "0 0 6px 0", fontSize: "11px", fontWeight: "700", color: "#6b7280" }}>{label}</p>
                     <strong style={{ fontSize: "22px", color: colors.black }}>{value}</strong>
+                  </div>
+                ))}
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "12px", marginBottom: "16px" }}>
+                {[
+                  [
+                    "Total Revenue",
+                    money(reportData.payload.totalRevenue),
+                    "Final amount collected, including items, tax, and tips (minus any discounts).",
+                  ],
+                  [
+                    "Item Revenue",
+                    money(reportData.payload.itemRevenue),
+                    "Subtotal from drinks and toppings only, before tax, tips, or discounts.",
+                  ],
+                ].map(([label, value, description]) => (
+                  <div key={label} style={{ padding: "16px", borderRadius: "12px", border: `1px solid ${colors.grayBorder}`, background: colors.grayBg }}>
+                    <p style={{ margin: "0 0 6px 0", fontSize: "11px", fontWeight: "700", color: "#6b7280" }}>{label}</p>
+                    <strong style={{ fontSize: "22px", color: colors.black }}>{value}</strong>
+                    <p style={{ margin: "6px 0 0 0", fontSize: "12px", color: "#4b5563", lineHeight: "1.4" }}>{description}</p>
                   </div>
                 ))}
               </div>
