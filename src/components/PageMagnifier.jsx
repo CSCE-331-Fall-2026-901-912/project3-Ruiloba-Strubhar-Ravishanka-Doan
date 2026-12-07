@@ -6,6 +6,43 @@ const MAX_LENS_HEIGHT = 320;
 const MIN_LENS_HEIGHT = 140;
 const EDGE_PADDING = 12;
 
+function setRangeValueFromPointer(clonedRange, originalRange, clientX) {
+  if (!(clonedRange instanceof HTMLInputElement) || !(originalRange instanceof HTMLInputElement)) {
+    return;
+  }
+
+  const rect = clonedRange.getBoundingClientRect();
+  if (!rect.width) {
+    return;
+  }
+
+  const min = originalRange.min === "" ? 0 : Number(originalRange.min);
+  const max = originalRange.max === "" ? 100 : Number(originalRange.max);
+  const step = originalRange.step && originalRange.step !== "any" ? Number(originalRange.step) : 1;
+
+  const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+  const rawValue = min + ratio * (max - min);
+  const steppedValue =
+    step > 0 ? Math.round((rawValue - min) / step) * step + min : rawValue;
+  const clampedValue = Math.max(min, Math.min(max, Number(steppedValue.toFixed(6))));
+
+  clonedRange.value = String(clampedValue);
+
+  if (String(originalRange.value) !== String(clampedValue)) {
+    const valueSetter = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      "value",
+    )?.set;
+    if (valueSetter) {
+      valueSetter.call(originalRange, String(clampedValue));
+    } else {
+      originalRange.value = String(clampedValue);
+    }
+    originalRange.dispatchEvent(new Event("input", { bubbles: true }));
+    originalRange.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+}
+
 function syncPageSnapshot(pageRoot, content) {
   if (!pageRoot || !content) {
     return new WeakMap();
@@ -52,6 +89,9 @@ function syncPageSnapshot(pageRoot, content) {
         ["auto", "scroll", "overlay"].includes(computedStyle.overflowX) &&
         element.scrollWidth > element.clientWidth;
       if (scrollableY || scrollableX) {
+        clonedElement.style.pointerEvents = "auto";
+      }
+      if (element instanceof HTMLInputElement && element.type === "range") {
         clonedElement.style.pointerEvents = "auto";
       }
     }
@@ -104,6 +144,7 @@ export default function PageMagnifier() {
 
     let pointerFrame = 0;
     let snapshotFrame = 0;
+    let draggingRange = null;
     const mirroredScrollTargets = new WeakSet();
 
     const updateLens = () => {
@@ -128,6 +169,9 @@ export default function PageMagnifier() {
     };
 
     const updatePointer = (event) => {
+      if (draggingRange) {
+        return;
+      }
       pointerRef.current = { x: event.clientX, y: event.clientY };
       if (!pointerFrame) {
         pointerFrame = window.requestAnimationFrame(() => {
@@ -138,6 +182,11 @@ export default function PageMagnifier() {
     };
 
     const updatePointerMovement = (event) => {
+      if (draggingRange) {
+        setRangeValueFromPointer(draggingRange.cloned, draggingRange.original, event.clientX);
+        return;
+      }
+
       if (event.pointerType === "touch") {
         updatePointer(event);
         return;
@@ -165,9 +214,18 @@ export default function PageMagnifier() {
 
     const handleTouchMove = (event) => {
       const touch = event.touches[0];
-      if (touch) {
-        updatePointer(touch);
+      if (!touch) {
+        return;
       }
+      if (draggingRange) {
+        setRangeValueFromPointer(draggingRange.cloned, draggingRange.original, touch.clientX);
+        return;
+      }
+      updatePointer(touch);
+    };
+
+    const stopRangeDrag = () => {
+      draggingRange = null;
     };
 
     const updateSnapshot = () => {
@@ -229,13 +287,37 @@ export default function PageMagnifier() {
       subtree: true,
     });
 
+    const handleLensPointerDown = (event) => {
+      if (!(event.target instanceof Element)) {
+        return;
+      }
+      const rangeClone = event.target.closest('input[type="range"]');
+      if (!rangeClone || !content.contains(rangeClone)) {
+        return;
+      }
+      const original = originalsByCloneRef.current.get(rangeClone);
+      if (!(original instanceof HTMLInputElement)) {
+        return;
+      }
+
+      event.preventDefault();
+      event.stopPropagation();
+      draggingRange = { cloned: rangeClone, original };
+      setRangeValueFromPointer(rangeClone, original, event.clientX);
+    };
+
     window.addEventListener("pointermove", updatePointerMovement);
     window.addEventListener("pointerdown", updateTouchPointer);
+    window.addEventListener("pointerup", stopRangeDrag);
+    window.addEventListener("pointercancel", stopRangeDrag);
     window.addEventListener("touchstart", handleTouchStart, { passive: true });
     window.addEventListener("touchmove", handleTouchMove, { passive: true });
+    window.addEventListener("touchend", stopRangeDrag);
     window.addEventListener("scroll", handlePageScroll, { capture: true, passive: true });
     window.addEventListener("input", updateSnapshot, true);
     window.addEventListener("resize", updateViewport);
+    lens.addEventListener("pointerdown", handleLensPointerDown);
+
     const handleMagnifiedClick = (event) => {
       if (!(event.target instanceof Element)) {
         return;
@@ -254,6 +336,13 @@ export default function PageMagnifier() {
         return;
       }
 
+      if (original instanceof HTMLInputElement && original.type === "range") {
+        event.preventDefault();
+        event.stopPropagation();
+        setRangeValueFromPointer(clickedElement, original, event.clientX);
+        return;
+      }
+
       event.preventDefault();
       event.stopPropagation();
       original.click();
@@ -266,11 +355,15 @@ export default function PageMagnifier() {
       observer.disconnect();
       window.removeEventListener("pointermove", updatePointerMovement);
       window.removeEventListener("pointerdown", updateTouchPointer);
+      window.removeEventListener("pointerup", stopRangeDrag);
+      window.removeEventListener("pointercancel", stopRangeDrag);
       window.removeEventListener("touchstart", handleTouchStart);
       window.removeEventListener("touchmove", handleTouchMove);
+      window.removeEventListener("touchend", stopRangeDrag);
       window.removeEventListener("scroll", handlePageScroll, true);
       window.removeEventListener("input", updateSnapshot, true);
       window.removeEventListener("resize", updateViewport);
+      lens.removeEventListener("pointerdown", handleLensPointerDown);
       lens.removeEventListener("click", handleMagnifiedClick);
       if (pointerFrame) {
         window.cancelAnimationFrame(pointerFrame);
