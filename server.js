@@ -229,7 +229,11 @@ app.get(['/api/menu', '/api/kiosk/menu'], async (req, res) => {
         item => item.item_category === 'topping'
       );
 
-      res.json({ drinks, toppings });
+      const food = result.rows.filter(
+        item => item.item_category === 'food'
+      );
+
+      res.json({ drinks, toppings, food });
     } else {
       res.json(result.rows);
     }
@@ -314,6 +318,8 @@ function drinkCustomization(menuTemperature, selection, baseItemType) {
   };
 }
 
+const noDrinkCustomization = { temperature: 'none', iceLevel: 'none', sweetnessLevel: 'none' };
+
 // POST API: Finalizes item orders inside a safe transaction boundary
 app.post('/api/orders', async (req, res) => {
   const { items, subtotal, tax, tip, total, payType } = req.body;
@@ -347,10 +353,17 @@ app.post('/api/orders', async (req, res) => {
       const itemId = Number(item.id ?? item.itemid ?? item.drinkId);
       const drinkName = item.drink_name || item.item_name || item.drinkName;
       const menuRow = Number.isInteger(itemId) && itemId > 0
-        ? await client.query('SELECT temperature, base_item_type FROM menu WHERE itemid = $1', [itemId])
-        : await client.query('SELECT temperature, base_item_type FROM menu WHERE LOWER(item_name) = LOWER($1) LIMIT 1', [drinkName]);
+        ? await client.query('SELECT temperature, base_item_type, item_category FROM menu WHERE itemid = $1', [itemId])
+        : await client.query('SELECT temperature, base_item_type, item_category FROM menu WHERE LOWER(item_name) = LOWER($1) LIMIT 1', [drinkName]);
       if (!menuRow.rows.length) throw new Error('Drink not found');
-      const customization = drinkCustomization(menuRow.rows[0].temperature, item, menuRow.rows[0].base_item_type);
+      const menuItem = menuRow.rows[0];
+      const isFood = menuItem.item_category === 'food';
+      const customization = isFood
+        ? noDrinkCustomization
+        : drinkCustomization(menuItem.temperature, item, menuItem.base_item_type);
+      const toppingLabel = isFood
+        ? 'None'
+        : ((Array.isArray(item.toppings) ? item.toppings : (Array.isArray(item.topping) ? item.topping : [item.topping])).filter(Boolean).join(', ') || 'None');
 
       const insertQuery = `
         INSERT INTO order_history (
@@ -366,9 +379,9 @@ app.post('/api/orders', async (req, res) => {
         payType,
         currentTime,
         drinkName,
-        (Array.isArray(item.toppings) ? item.toppings : (Array.isArray(item.topping) ? item.topping : [item.topping])).filter(Boolean).join(', ') || 'None',
+        toppingLabel,
         item.quantity,
-        item.size,
+        isFood ? null : item.size,
         isFirstItemRow ? parseFloat(tip || 0) : null,
         isFirstItemRow ? parseFloat(tax || 0) : null,
         isFirstItemRow ? parseFloat(total || 0) : null,
@@ -401,8 +414,9 @@ function reportDateRange(req) {
 // POST API: Add a new menu item
 app.post('/api/menu', async (req, res) => {
   const { item_name, item_cal, item_cost, item_category, base_item_type, temperature, description } = req.body || {};
+  const isFoodOrTopping = item_category === 'topping' || item_category === 'food';
   if (!String(description || '').trim() || String(description).length > 500) return res.status(400).json({ error: 'Description must contain 1–500 characters' });
-  if (item_category !== 'topping' && !['Hot', 'Iced', 'User Preference'].includes(temperature)) return res.status(400).json({ error: 'Select a valid temperature' });
+  if (!isFoodOrTopping && !['Hot', 'Iced', 'User Preference'].includes(temperature)) return res.status(400).json({ error: 'Select a valid temperature' });
   if (!item_name || !item_category) {
     return res.status(400).json({ error: 'item_name and item_category are required' });
   }
@@ -410,7 +424,7 @@ app.post('/api/menu', async (req, res) => {
     const result = await pool.query(
       `INSERT INTO menu (item_name, item_cal, item_cost, item_category, base_item_type, temperature, description)
        VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
-      [String(item_name).trim(), Number(item_cal) || 0, Number(item_cost) || 0, String(item_category).trim(), base_item_type ? String(base_item_type).trim() : null, item_category === "topping" ? "none" : temperature, String(description).trim()]
+      [String(item_name).trim(), Number(item_cal) || 0, Number(item_cost) || 0, String(item_category).trim(), isFoodOrTopping ? null : (base_item_type ? String(base_item_type).trim() : null), isFoodOrTopping ? "none" : temperature, String(description).trim()]
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
@@ -432,8 +446,10 @@ app.put('/api/menu/:id', async (req, res) => {
   if (item_cost !== undefined) { fields.push(`item_cost = $${idx++}`); values.push(Number(item_cost) || 0); }
   if (item_category !== undefined) { fields.push(`item_category = $${idx++}`); values.push(String(item_category).trim()); }
   if (base_item_type !== undefined) { fields.push(`base_item_type = $${idx++}`); values.push(base_item_type === null || base_item_type === '' ? null : String(base_item_type).trim()); }
+  const isFoodOrTopping = item_category === 'topping' || item_category === 'food';
   if (temperature !== undefined && !['Hot', 'Iced', 'User Preference', 'none'].includes(temperature)) return res.status(400).json({ error: 'Invalid temperature' });
-  if (temperature !== undefined) { fields.push(`temperature = $${idx++}`); values.push(item_category === "topping" ? "none" : temperature); }
+  if (temperature !== undefined) { fields.push(`temperature = $${idx++}`); values.push(isFoodOrTopping ? "none" : temperature); }
+  else if (isFoodOrTopping) { fields.push(`temperature = $${idx++}`); values.push("none"); }
   if (description !== undefined) { if (!String(description).trim() || String(description).length > 500) return res.status(400).json({ error: 'Description must contain 1–500 characters' }); fields.push(`description = $${idx++}`); values.push(String(description).trim()); }
   if (fields.length === 0) return res.status(400).json({ error: 'No fields to update' });
   values.push(id);
@@ -701,23 +717,28 @@ app.post('/api/kiosk/orders', async (req, res) => {
       const size = item.size;
       const rawToppingIds = Array.isArray(item.toppingIds) ? item.toppingIds : (item.toppingId == null ? [] : [item.toppingId]);
       const toppingIds = [...new Set(rawToppingIds.map(Number))];
-      if (!Number.isSafeInteger(drinkId) || drinkId < 1 || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 100 || !['M', 'L'].includes(size) || toppingIds.some(id => !Number.isSafeInteger(id) || id < 1)) throw new Error('Invalid drink selection');
-      const drinkResult = await client.query("SELECT item_name, item_cost, temperature, base_item_type FROM menu WHERE itemid = $1 AND item_category IN ('base_drink', 'seasonal_drink')", [drinkId]);
+      if (!Number.isSafeInteger(drinkId) || drinkId < 1 || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 100 || toppingIds.some(id => !Number.isSafeInteger(id) || id < 1)) throw new Error('Invalid drink selection');
+      const drinkResult = await client.query("SELECT item_name, item_cost, temperature, base_item_type, item_category FROM menu WHERE itemid = $1 AND item_category IN ('base_drink', 'seasonal_drink', 'food')", [drinkId]);
       if (!drinkResult.rows.length) throw new Error('Drink not found');
       const drink = drinkResult.rows[0];
-      const customization = drinkCustomization(drink.temperature, item, drink.base_item_type);
+      const isFood = drink.item_category === 'food';
+      if (isFood && toppingIds.length) throw new Error('Toppings are not available for food');
+      if (!isFood && !['M', 'L'].includes(size)) throw new Error('Invalid drink selection');
+      const customization = isFood ? noDrinkCustomization : drinkCustomization(drink.temperature, item, drink.base_item_type);
       let toppingNames = [], toppingCents = 0;
-      for (const toppingId of toppingIds) {
-        const toppingResult = await client.query("SELECT item_name, item_cost FROM menu WHERE itemid = $1 AND item_category = 'topping'", [toppingId]);
-        if (!toppingResult.rows.length) throw new Error('Topping not found');
-        toppingNames.push(toppingResult.rows[0].item_name);
-        toppingCents += Math.round(Number(toppingResult.rows[0].item_cost) * 100);
+      if (!isFood) {
+        for (const toppingId of toppingIds) {
+          const toppingResult = await client.query("SELECT item_name, item_cost FROM menu WHERE itemid = $1 AND item_category = 'topping'", [toppingId]);
+          if (!toppingResult.rows.length) throw new Error('Topping not found');
+          toppingNames.push(toppingResult.rows[0].item_name);
+          toppingCents += Math.round(Number(toppingResult.rows[0].item_cost) * 100);
+        }
       }
       const toppingName = toppingNames.length ? toppingNames.join(', ') : 'None';
-      const lineCents = (Math.round(Number(drink.item_cost) * 100) + toppingCents + (size === 'L' ? 50 : 0)) * quantity;
+      const lineCents = (Math.round(Number(drink.item_cost) * 100) + toppingCents + (!isFood && size === 'L' ? 50 : 0)) * quantity;
       if (!Number.isSafeInteger(lineCents) || lineCents < 0) throw new Error('Invalid price');
       subtotalCents += lineCents;
-      lines.push({ drinkName: drink.item_name, toppingName, quantity, size, lineSubtotal: lineCents / 100, ...customization });
+      lines.push({ drinkName: drink.item_name, toppingName, quantity, size: isFood ? null : size, lineSubtotal: lineCents / 100, ...customization });
     }
     const taxCents = Math.round(subtotalCents * 0.0825);
     const appliedDiscountCents = Math.min(rawDiscountCents, subtotalCents + taxCents);
@@ -743,7 +764,7 @@ app.post('/api/kiosk/orders', async (req, res) => {
   } catch (error) {
     if (client) await client.query('ROLLBACK');
     console.error('Kiosk order error:', error);
-    res.status(['Invalid drink selection', 'Drink not found', 'Topping not found', 'Invalid price', 'Invalid temperature selection', 'Invalid sweetness level', 'Invalid ice level'].includes(error.message) ? 400 : 500).json({ error: ['Invalid drink selection', 'Drink not found', 'Topping not found', 'Invalid price', 'Invalid temperature selection', 'Invalid sweetness level', 'Invalid ice level'].includes(error.message) ? error.message : 'Unable to save kiosk order' });
+    res.status(['Invalid drink selection', 'Drink not found', 'Topping not found', 'Toppings are not available for food', 'Invalid price', 'Invalid temperature selection', 'Invalid sweetness level', 'Invalid ice level'].includes(error.message) ? 400 : 500).json({ error: ['Invalid drink selection', 'Drink not found', 'Topping not found', 'Toppings are not available for food', 'Invalid price', 'Invalid temperature selection', 'Invalid sweetness level', 'Invalid ice level'].includes(error.message) ? error.message : 'Unable to save kiosk order' });
   } finally { if (client) client.release(); }
 });
 

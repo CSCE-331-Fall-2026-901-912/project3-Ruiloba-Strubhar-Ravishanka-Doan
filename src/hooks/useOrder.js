@@ -39,6 +39,7 @@ export default function useOrder() {
           quantity: 1,
           temperature: options.temperature, iceLevel: actualIce, sweetnessLevel: options.sweetnessLevel,
           base_item_type: drink.base_item_type ?? null,
+          item_category: drink.item_category ?? null,
         },
       ];
     });

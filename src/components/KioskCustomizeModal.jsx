@@ -10,17 +10,18 @@ export default function KioskCustomizeModal({
   editingItem = null,
   isHighContrast = false,
 }) {
+  const isFood = String(drink.item_category || '').toLowerCase() === 'food';
   const initialIds = editingItem?.toppingIds
     ? editingItem.toppingIds.map(String)
     : (editingItem?.toppingId != null ? [String(editingItem.toppingId)] : []);
-  const [selectedToppingIds, setSelectedToppingIds] = useState(initialIds);
-  const [size, setSize] = useState(editingItem?.size ?? 'M');
+  const [selectedToppingIds, setSelectedToppingIds] = useState(isFood ? [] : initialIds);
+  const [size, setSize] = useState(isFood ? null : (editingItem?.size ?? 'M'));
   const [quantity, setQuantity] = useState(editingItem?.quantity ?? 1);
   const allowedTemperature = menuTemperature(drink.temperature);
   const isSlushDrink = isSlushBaseType(drink.base_item_type);
-  const [temperature, setTemperature] = useState(editingItem?.temperature ?? initialTemperature(drink.temperature));
-  const [iceLevel, setIceLevel] = useState(isSlushDrink ? 'Regular' : (editingItem?.iceLevel ?? 'Regular'));
-  const [sweetnessLevel, setSweetnessLevel] = useState(Math.max(0, Math.min(100, Math.round((editingItem?.sweetnessLevel ?? 100) / 20) * 20)));
+  const [temperature, setTemperature] = useState(isFood ? null : (editingItem?.temperature ?? initialTemperature(drink.temperature)));
+  const [iceLevel, setIceLevel] = useState(isFood ? null : (isSlushDrink ? 'Regular' : (editingItem?.iceLevel ?? 'Regular')));
+  const [sweetnessLevel, setSweetnessLevel] = useState(isFood ? null : Math.max(0, Math.min(100, Math.round((editingItem?.sweetnessLevel ?? 100) / 20) * 20)));
   const [descriptionTopping, setDescriptionTopping] = useState(null);
   const [sealing, setSealing] = useState(false);
   const sealTimer = useRef(null);
@@ -104,9 +105,11 @@ export default function KioskCustomizeModal({
     }
   };
 
-  const selectedToppings = toppings.filter(t => selectedToppingIds.includes(String(t.itemid)) && (temperature !== 'Hot' || hotAllowed(t)));
+  const selectedToppings = isFood
+    ? []
+    : toppings.filter(t => selectedToppingIds.includes(String(t.itemid)) && (temperature !== 'Hot' || hotAllowed(t)));
   const toppingPrice = selectedToppings.reduce((sum, item) => sum + Number(item.item_cost ?? 0), 0);
-  const unit = Number(drink.item_cost) + toppingPrice + (size === 'L' ? 0.50 : 0);
+  const unit = Number(drink.item_cost) + (isFood ? 0 : toppingPrice + (size === 'L' ? 0.50 : 0));
 
   return (
     <div className="pg-modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
@@ -119,12 +122,13 @@ export default function KioskCustomizeModal({
         aria-labelledby="pg-customize-title"
       >
         <button ref={closeRef} className="pg-close" type="button" onClick={onClose} aria-label="Close customization">×</button>
-        <p className="pg-eyebrow">{editingItem ? 'EDIT YOUR DRINK' : 'MAKE IT YOURS'}</p>
+        <p className="pg-eyebrow">{editingItem ? (isFood ? 'EDIT YOUR ITEM' : 'EDIT YOUR DRINK') : 'MAKE IT YOURS'}</p>
         <h2 id="pg-customize-title">{drink.item_name}</h2>
         <p className="pg-muted">Base price ${Number(drink.item_cost).toFixed(2)}</p>
 
         <div className="pg-customize-layout">
           <div className="pg-customize-preview">
+            {!isFood && <>
             <DrinkAnimation baseDrink={drink} toppings={selectedToppings} size={size} sealing={sealing} temperature={temperature} iceLevel={isSlushDrink ? 'Regular' : iceLevel} />
             <div className="pg-drink-options">
               {allowedTemperature === 'User Preference' && (
@@ -188,6 +192,8 @@ export default function KioskCustomizeModal({
                 <div className="pg-range-ends"><span>0%</span><span>20%</span><span>40%</span><span>60%</span><span>80%</span><span>100%</span></div>
               </div>
             </div>
+            </>}
+            {isFood && <div className="pg-food-preview" aria-hidden="true" style={{ fontSize: '6rem', lineHeight: 1.1, textAlign: 'center', padding: '24px 0' }}>🧇</div>}
           </div>
           <div className="pg-customize-controls">
             {drink.description && (
@@ -201,12 +207,12 @@ export default function KioskCustomizeModal({
                     color: isHighContrast ? "#ffffff" : undefined,
                   }}
                 >
-                  Drink Description
+                  {isFood ? 'Item Description' : 'Drink Description'}
                 </h3>
                 <p className="pg-right-description" style={{ margin: 0 }}>{drink.description}</p>
               </div>
             )}
-            <div style={{ marginBottom: "20px" }}>
+            {!isFood && (<div style={{ marginBottom: "20px" }}>
               <span
                 id="pg-toppings-label"
                 className="pg-label-heading"
@@ -335,9 +341,9 @@ export default function KioskCustomizeModal({
                   );
                 })}
               </div>
-            </div>
+            </div>)}
 
-            <fieldset className="pg-size" style={{ border: "none", padding: 0, margin: "0 0 24px 0" }}>
+            {!isFood && (<fieldset className="pg-size" style={{ border: "none", padding: 0, margin: "0 0 24px 0" }}>
               <legend style={{ fontWeight: isHighContrast ? "800" : "600", fontSize: "18px", marginBottom: "10px", color: isHighContrast ? "#ffffff" : undefined }}>Size</legend>
               <div style={{ display: "flex", gap: "12px" }}>
                 <button
@@ -405,7 +411,7 @@ export default function KioskCustomizeModal({
                   Large (+$0.50)
                 </button>
               </div>
-            </fieldset>
+            </fieldset>)}
 
             <div className="pg-quantity">
               <span style={{ fontSize: '18px', fontWeight: isHighContrast ? "800" : "600" }}>Quantity</span>
@@ -422,6 +428,10 @@ export default function KioskCustomizeModal({
               className="pg-primary"
               type="button"
               onClick={() => {
+                if (isFood) {
+                  onAdd({ drink, toppings: [], size: null, quantity, temperature: null, iceLevel: null, sweetnessLevel: null });
+                  return;
+                }
                 if (sealing) return;
                 setSealing(true);
                 sealTimer.current = setTimeout(() => onAdd({ drink, toppings: selectedToppings, size, quantity, temperature, iceLevel: temperature === "Iced" ? (isSlushDrink ? 'Regular' : iceLevel) : null, sweetnessLevel }), 1000);

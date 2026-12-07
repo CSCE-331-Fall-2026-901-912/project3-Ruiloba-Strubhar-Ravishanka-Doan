@@ -84,7 +84,7 @@ export default function CustomerKioskPage({ isHighContrast, setIsHighContrast, f
         const response = await fetch('/api/kiosk/menu', { signal: controller.signal });
         if (!response.ok) throw new Error(`Menu request failed (${response.status})`);
         const data = await response.json();
-        setDrinks(data.drinks ?? []);
+        setDrinks([...(data.drinks ?? []), ...(data.food ?? [])]);
         setToppings(data.toppings ?? []);
       } catch (err) {
         if (err.name !== 'AbortError') setError(`Could not load the database menu: ${err.message}`);
@@ -129,13 +129,14 @@ export default function CustomerKioskPage({ isHighContrast, setIsHighContrast, f
   // Automatically keep applied discounts valid if items/toppings/sizes are removed or changed on the ticket
   useEffect(() => {
     if (!user) return;
-    const totalDrinks = order.items.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
-    const totalToppings = order.items.reduce((sum, item) => {
+    const drinkItems = order.items.filter(item => String(item.item_category || '').toLowerCase() !== 'food');
+    const totalDrinks = drinkItems.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
+    const totalToppings = drinkItems.reduce((sum, item) => {
       const qty = Number(item.quantity) || 0;
       const tCount = Array.isArray(item.toppingIds) ? item.toppingIds.length : 0;
       return sum + qty * tCount;
     }, 0);
-    const largeDrinks = order.items.reduce(
+    const largeDrinks = drinkItems.reduce(
       (sum, item) => sum + (item.size === 'L' ? Number(item.quantity) || 0 : 0),
       0
     );
@@ -180,7 +181,7 @@ export default function CustomerKioskPage({ isHighContrast, setIsHighContrast, f
 
     for (const [itemKey, countToUpgrade] of upgradeCountByKey.entries()) {
       const targetItem = order.items.find(it => it.key === itemKey);
-      if (!targetItem || targetItem.size === 'L') continue;
+      if (!targetItem || targetItem.size === 'L' || String(targetItem.item_category || '').toLowerCase() === 'food') continue;
 
       const qty = Math.max(1, Number(targetItem.quantity) || 1);
       const upgradeQty = Math.min(qty, countToUpgrade);

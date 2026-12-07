@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 
 const money = value => `$${Number(value).toFixed(2)}`;
+const isFoodItem = item => String(item?.item_category || '').toLowerCase() === 'food';
 
 // Match the drink's liquid color to its flavor while keeping the Pearl Garden cup shape.
 const drinkColors = {
@@ -30,8 +31,18 @@ export function DrinkCup({ drink }) {
 // Added 'isHighContrast' prop to systematically adjust component state themes
 export default function KioskDrinkMenu({ drinks, category, setCategory, onSelect, isHighContrast, fontScale = 1 }) {
   const [search, setSearch] = useState('');
-  const categories = ['All drinks', ...new Set(drinks.map(drink => drink.base_item_type).filter(Boolean))];
-  const categoryDrinks = category === 'All drinks' ? drinks : drinks.filter(drink => drink.base_item_type === category);
+  const foodItems = drinks.filter(isFoodItem);
+  const drinkItems = drinks.filter(drink => !isFoodItem(drink));
+  const categories = [
+    'All drinks',
+    ...new Set(drinkItems.map(drink => drink.base_item_type).filter(Boolean)),
+    ...(foodItems.length ? ['Food'] : []),
+  ];
+  const categoryDrinks = category === 'All drinks'
+    ? drinks
+    : category === 'Food'
+      ? foodItems
+      : drinks.filter(drink => !isFoodItem(drink) && drink.base_item_type === category);
   const visible = categoryDrinks.filter(drink => drink.item_name?.toLowerCase().includes(search.trim().toLowerCase()));
   const drinkGridStyle = fontScale >= 1.3
     ? { gridTemplateColumns: '1fr' }
@@ -42,7 +53,7 @@ export default function KioskDrinkMenu({ drinks, category, setCategory, onSelect
   return <>
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
       <input type="search" value={search} onChange={event => setSearch(event.target.value)}
-        placeholder="Search for a drink..." aria-label="Search drinks"
+        placeholder="Search for a drink or food..." aria-label="Search menu"
         style={{ flex: 1, minWidth: 0, padding: '12px 14px', borderRadius: 12,
           border: isHighContrast ? '2px solid white' : '1px solid #c8b8ce',
           background: isHighContrast ? '#1e003a' : 'white', color: isHighContrast ? 'white' : '#2d1937', font: 'inherit' }} />
@@ -65,11 +76,11 @@ export default function KioskDrinkMenu({ drinks, category, setCategory, onSelect
           aria-pressed={name === category}
           onClick={() => setCategory(name)}
         >
-          {name}
+          {name === 'Food' ? '🧇 Food' : name}
         </button>
       ))}
     </div>
-    {visible.length === 0 ? <p role="status">No drinks match your search or category.</p> : <div className={fontScale >= 1.3 ? 'pg-drinks pg-drinks--zoomed' : 'pg-drinks'} style={drinkGridStyle}>
+    {visible.length === 0 ? <p role="status">No menu items match your search or category.</p> : <div className={fontScale >= 1.3 ? 'pg-drinks pg-drinks--zoomed' : 'pg-drinks'} style={drinkGridStyle}>
       {visible.map(drink => (
         <button
           key={drink.itemid}
@@ -83,7 +94,9 @@ export default function KioskDrinkMenu({ drinks, category, setCategory, onSelect
           onClick={() => onSelect(drink)}
           aria-label={`${drink.item_name}, ${drink.item_cal != null ? `${drink.item_cal} calories` : 'Freshly made'}, price ${money(drink.item_cost)}`}
         >
-          <DrinkCup drink={drink} />
+          {isFoodItem(drink)
+            ? <span className="pg-food-emoji" aria-hidden="true" style={{ fontSize: '4rem', lineHeight: 1.1 }}>🧇</span>
+            : <DrinkCup drink={drink} />}
           <span className="pg-drink-copy">
             <strong style={isHighContrast ? { color: '#ffffff', fontWeight: '900' } : {}}>{drink.item_name}</strong>
             <small style={isHighContrast ? { color: '#ffffff', textDecoration: 'underline', fontWeight: '700' } : {}}>

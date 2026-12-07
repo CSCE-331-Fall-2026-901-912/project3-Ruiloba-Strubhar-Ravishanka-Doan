@@ -5,6 +5,7 @@ import useOrder from "../hooks/useOrder.js";
 // COMPLETE EMOJI MATCHING MATRIX
 const getDrinkEmoji = (name) => {
   const lower = String(name || '').toLowerCase();
+  if (lower.includes('waffle')) return "🧇";
   if (lower.includes('oreo')) return "🍪";
   if (lower.includes('honey')) return "🍯";
   if (lower.includes('melon')) return "🍉";
@@ -22,6 +23,14 @@ const getDrinkEmoji = (name) => {
   if (lower.includes('slush')) return "🍧";
   return "🥤";
 };
+
+const getItemEmoji = (item) => {
+  const category = item?.item_category ? String(item.item_category).toLowerCase().trim() : "";
+  if (category === "food") return "🧇";
+  return getDrinkEmoji(item?.item_name || item?.drink_name);
+};
+
+const isFoodItem = (item) => String(item?.item_category || "").toLowerCase().trim() === "food";
 
 export default function CashierPage({ isHighContrast, setIsHighContrast, fontScale = 1, setFontScale }) {
   const order = useOrder();
@@ -162,7 +171,12 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
   const getFilteredDrinks = () => {
     let output = [...drinksList];
 
-    if (categoryFilter === "Seasonal Menu") {
+    if (categoryFilter === "Food") {
+      output = output.filter((d) => {
+        const cat = d.item_category ? String(d.item_category).toLowerCase().trim() : "";
+        return cat === "food";
+      });
+    } else if (categoryFilter === "Seasonal Menu") {
       output = output.filter((d) => {
         const cat = d.item_category ? String(d.item_category).toLowerCase().trim() : "";
         return cat === "seasonal_drink";
@@ -268,7 +282,8 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
       itemid: item.id,
       item_name: name,
       item_cost: item.item_cost, temperature: item.menuTemperature || item.temperature,
-      base_item_type: baseItemType
+      base_item_type: baseItemType,
+      item_category: item.item_category || menuDrink?.item_category || null
     });
     setSelectedTemperature(item.temperature || "Iced");
     setSelectedIce(isSlushBaseType(baseItemType) ? "Regular" : (item.iceLevel || "Regular"));
@@ -308,7 +323,8 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
       itemid: drink.itemid,
       item_name: drink.item_name || "Unnamed Drink",
       item_cost: drink.item_cost || 0, temperature: drink.temperature,
-      base_item_type: drink.base_item_type ?? null
+      base_item_type: drink.base_item_type ?? null,
+      item_category: drink.item_category ?? null
     });
   };
 
@@ -342,6 +358,7 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
       ? "repeat(2, minmax(0, 1fr))"
       : "repeat(auto-fill, minmax(min(180px, 100%), 1fr))";
   const isSlushCustomization = isSlushBaseType(activeCustomization?.base_item_type);
+  const isFoodCustomization = isFoodItem(activeCustomization);
 
   return (
     <main className="content-page" style={{ padding: "24px", fontFamily: "'Inter', system-ui, sans-serif", backgroundColor: colors.white, minHeight: "100vh", color: colors.black }}>
@@ -385,7 +402,7 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
 
           {/* Subheading Group 1: Category Mapping Selectors */}
           <div className="filter-group-row" style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginBottom: "16px" }}>
-            {["All Drinks", ...new Set(drinksList.map(d => d.base_item_type).filter(Boolean)), "Regular Menu", "Seasonal Menu"].map((type) => {
+            {["All Drinks", ...new Set(drinksList.filter(d => String(d.item_category || "").toLowerCase().trim() !== "food").map(d => d.base_item_type).filter(Boolean)), ...(drinksList.some(d => String(d.item_category || "").toLowerCase().trim() === "food") ? ["Food"] : []), "Regular Menu", "Seasonal Menu"].map((type) => {
               const isSelected = categoryFilter === type;
               return (
                 <button
@@ -403,7 +420,7 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
                     transition: "all 0.15s ease-in-out"
                   }}
                 >
-                  {type}
+                  {type === "Food" ? "🧇 Food" : type}
                 </button>
               );
             })}
@@ -517,7 +534,7 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
                       fontSize: "22px",
                       flexShrink: 0
                     }}>
-                      {getDrinkEmoji(drink.item_name)}
+                      {getItemEmoji(drink)}
                     </div>
 
                     <div style={{ flexGrow: 1, overflow: "hidden" }}>
@@ -536,6 +553,8 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
                         <span style={{ color: "#ef4444", fontSize: "11px", fontWeight: "700", letterSpacing: "0.5px" }}>OUT OF STOCK</span>
                       ) : isSeasonal ? (
                         <span style={{ color: colors.pinkDark, fontSize: "11px", fontWeight: "700", letterSpacing: "0.5px" }}>SEASONAL</span>
+                      ) : isFoodItem(drink) ? (
+                        <span style={{ color: colors.blueDark, fontSize: "11px", fontWeight: "700", letterSpacing: "0.5px" }}>🧇 FOOD</span>
                       ) : (
                         <span style={{ color: "#4b5563", fontSize: "11px", fontWeight: "500" }}>Regular</span>
                       )}
@@ -608,14 +627,14 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
                   <div style={{ display: "flex", gap: "12px" }}>
                     {/* INLINE DRINK EMOJI BOX */}
                     <div style={{ width: "44px", height: "44px", borderRadius: "8px", backgroundColor: colors.grayBg, display: "flex", alignItems: "center", justifyContent: "center", fontSize: "22px", flexShrink: 0, border: `1px solid ${colors.grayBorder}` }}>
-                      {getDrinkEmoji(item.drink_name)}
+                      {getItemEmoji(item)}
                     </div>
 
                     <div style={{ flexGrow: 1, minWidth: 0 }}>
                       <h3 style={{ margin: "0 0 4px 0", fontSize: "17px", fontWeight: "600", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.drink_name || item.item_name}</h3>
-                      <div style={{ fontSize: "15px", color: "#4b5563" }}>${parseFloat(item.item_cost || 0).toFixed(2)} · {item.size}</div>
-                      <div className="cashier-ticket-options">{item.temperature || "Iced"} · {item.sweetnessLevel ?? 100}% sweetness{item.temperature === "Iced" ? ` · ${item.iceLevel || "Regular"} ice` : ""}</div>
-                      {item.topping !== "None" && <div style={{ fontSize: "14px", color: colors.purpleDark, marginTop: "4px", fontWeight: "500" }}>+ {item.topping}</div>}
+                      <div style={{ fontSize: "15px", color: "#4b5563" }}>${parseFloat(item.item_cost || 0).toFixed(2)}{isFoodItem(item) ? "" : ` · ${item.size}`}</div>
+                      {!isFoodItem(item) && <div className="cashier-ticket-options">{item.temperature || "Iced"} · {item.sweetnessLevel ?? 100}% sweetness{item.temperature === "Iced" ? ` · ${item.iceLevel || "Regular"} ice` : ""}</div>}
+                      {!isFoodItem(item) && item.topping !== "None" && <div style={{ fontSize: "14px", color: colors.purpleDark, marginTop: "4px", fontWeight: "500" }}>+ {item.topping}</div>}
                     </div>
                   </div>
 
@@ -764,7 +783,7 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
               {editingIndex !== null ? `Edit: ${activeCustomization.item_name}` : `Customize: ${activeCustomization.item_name}`}
             </h3>
 
-            <div className="cashier-drink-options">
+            {!isFoodCustomization && (<div className="cashier-drink-options">
               {menuTemperature(activeCustomization.temperature) === 'User Preference' && <label>Temperature
                 <select value={selectedTemperature} onChange={event => setSelectedTemperature(event.target.value)}><option value="Hot">Hot</option><option value="Iced">Iced</option></select>
               </label>}
@@ -774,16 +793,15 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
                 <fieldset><legend>Ice level</legend><div className="cashier-ice-options">{['None', 'Less', 'Regular', 'More'].map(level => <label key={level}><input type="radio" name="cashier-ice" checked={selectedIce === level} onChange={() => setSelectedIce(level)} />{level}</label>)}</div></fieldset>
               ))}
               <label>Sweetness: <output>{selectedSweetness}%</output><input type="range" min="0" max="100" step="20" value={selectedSweetness} onChange={event => setSelectedSweetness(Number(event.target.value))} /></label>
-            </div>
-            <div style={{ marginBottom: "20px" }}>
+            </div>)}
+            {!isFoodCustomization && (<div style={{ marginBottom: "20px" }}>
               <span id="size-label" style={{ display: "block", marginBottom: "8px", fontSize: "14px", fontWeight: "600" }}>Select Size</span>
               <div style={{ display: "flex", gap: "8px" }} role="group" aria-labelledby="size-label">
                 <button type="button" onClick={() => handleSelectModalSize("M", "Medium")} style={{ flex: 1, padding: "12px", background: selectedSize === "M" ? colors.black : colors.white, color: selectedSize === "M" ? colors.white : colors.black, border: `1px solid ${colors.grayBorder}`, borderRadius: "10px", cursor: "pointer", fontWeight: "600", fontSize: "14px" }}>Medium</button>
                 <button type="button" onClick={() => handleSelectModalSize("L", "Large (+$0.50)")} style={{ flex: 1, padding: "12px", background: selectedSize === "L" ? colors.black : colors.white, color: selectedSize === "L" ? colors.white : colors.black, border: `1px solid ${colors.grayBorder}`, borderRadius: "10px", cursor: "pointer", fontWeight: "600", fontSize: "14px" }}>Large (+$0.50)</button>
               </div>
-            </div>
-
-            <div style={{ marginBottom: "24px" }}>
+            </div>)}
+            {!isFoodCustomization && (<div style={{ marginBottom: "24px" }}>
               <span id="toppings-label" style={{ display: "block", marginBottom: "4px", fontSize: "14px", fontWeight: "600" }}>Select Toppings</span>
               {selectedTemperature === "Hot" && (
                 <p
@@ -838,22 +856,26 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
                   );
                 })}
               </div>
-            </div>
+            </div>)}
 
             <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end" }}>
               <button type="button" onClick={() => { setActiveCustomization(null); setEditingIndex(null); }} style={{ padding: "10px 16px", background: colors.grayBg, color: colors.black, border: `1px solid ${colors.grayBorder}`, borderRadius: "8px", cursor: "pointer", fontWeight: "500", fontSize: "14px" }}>Cancel</button>
               <button
                 type="button"
                 onClick={() => {
-                  const uniqueToppings = [...new Set(selectedToppings)].filter(name => selectedTemperature !== "Hot" || /whipped\s*cream/i.test(name)).sort();
+                  const uniqueToppings = isFoodCustomization ? [] : [...new Set(selectedToppings)].filter(name => selectedTemperature !== "Hot" || /whipped\s*cream/i.test(name)).sort();
                   const toppingLabel = uniqueToppings.join(', ') || 'None';
                   const basePrice = parseFloat(activeCustomization.item_cost || 0);
                   const toppingPrice = uniqueToppings.reduce((sum, name) => {
                     const toppingObj = toppingsList.find(t => t.item_name === name);
                     return sum + (toppingObj ? parseFloat(toppingObj.item_cost || 0) : 0);
                   }, 0);
-                  const sizeSurcharge = selectedSize === "L" ? 0.50 : 0.0;
+                  const sizeSurcharge = !isFoodCustomization && selectedSize === "L" ? 0.50 : 0.0;
                   const combinedCost = basePrice + toppingPrice + sizeSurcharge;
+                  const itemSize = isFoodCustomization ? null : selectedSize;
+                  const itemTemperature = isFoodCustomization ? null : selectedTemperature;
+                  const itemIceLevel = isFoodCustomization ? null : (selectedTemperature === "Iced" ? (isSlushCustomization ? "Regular" : selectedIce) : null);
+                  const itemSweetness = isFoodCustomization ? null : selectedSweetness;
 
                   if (editingIndex !== null) {
                     const originalQuantity = order.items[editingIndex].quantity;
@@ -861,12 +883,13 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
                       id: activeCustomization.itemid,
                       drink_name: activeCustomization.item_name,
                       item_cost: combinedCost,
-                      size: selectedSize,
+                      size: itemSize,
                       topping: toppingLabel,
                       toppings: uniqueToppings,
                       quantity: originalQuantity,
-                      temperature: selectedTemperature, iceLevel: selectedTemperature === "Iced" ? (isSlushCustomization ? "Regular" : selectedIce) : null, sweetnessLevel: selectedSweetness, menuTemperature: activeCustomization.temperature,
-                      base_item_type: activeCustomization.base_item_type ?? null
+                      temperature: itemTemperature, iceLevel: itemIceLevel, sweetnessLevel: itemSweetness, menuTemperature: activeCustomization.temperature,
+                      base_item_type: activeCustomization.base_item_type ?? null,
+                      item_category: activeCustomization.item_category ?? null
                     });
                   } else {
                     order.addDrink(
@@ -875,11 +898,12 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
                         item_name: activeCustomization.item_name,
                         drink_name: activeCustomization.item_name,
                         item_cost: combinedCost,
-                        base_item_type: activeCustomization.base_item_type ?? null
+                        base_item_type: activeCustomization.base_item_type ?? null,
+                        item_category: activeCustomization.item_category ?? null
                       },
-                      selectedSize,
+                      itemSize,
                       uniqueToppings,
-                      { temperature: selectedTemperature, iceLevel: selectedTemperature === "Iced" ? (isSlushCustomization ? "Regular" : selectedIce) : null, sweetnessLevel: selectedSweetness }
+                      { temperature: itemTemperature, iceLevel: itemIceLevel, sweetnessLevel: itemSweetness }
                     );
                   }
 

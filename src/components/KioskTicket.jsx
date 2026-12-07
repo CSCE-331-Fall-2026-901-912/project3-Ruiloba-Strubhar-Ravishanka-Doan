@@ -3,6 +3,7 @@ import { calculateDiscountAmount, useRewards } from '../hooks/RewardsContext.jsx
 import UseRewardsModal from './UseRewardsModal.jsx';
 
 const money = amount => `$${Number(amount).toFixed(2)}`;
+const isFoodItem = item => String(item?.item_category || '').toLowerCase() === 'food';
 
 export default function KioskTicket({
   order,
@@ -102,7 +103,7 @@ export default function KioskTicket({
         ) : order.items.map(item => (
           <div className="pg-ticket-item pg-ticket-item-neat" key={item.key}>
             <div className="pg-ticket-item-heading">
-              <strong title={item.drinkName} style={isHighContrast ? { color: '#ffffff', fontWeight: '900' } : {}}>{item.drinkName}</strong>
+              <strong title={item.drinkName} style={isHighContrast ? { color: '#ffffff', fontWeight: '900' } : {}}>{isFoodItem(item) ? '🧇 ' : ''}{item.drinkName}</strong>
               <button
                 type="button"
                 className="pg-edit-button"
@@ -114,20 +115,22 @@ export default function KioskTicket({
             </div>
 
             {/* Structurally split the string into distinct fields for independent color targets */}
-            <small className="pg-ticket-item-detail" style={{ display: 'block' }}>
-              <span className="pg-item-size" style={isHighContrast ? { color: '#ffffff', fontWeight: '800' } : {}}>
-                {item.size === 'M' ? 'Medium' : 'Large (+$0.50)'}
-              </span>
-              <div className="pg-item-customization">{item.temperature || 'Iced'} · {item.sweetnessLevel ?? 100}% sweetness{item.temperature === 'Iced' ? ` · ${item.iceLevel || 'Regular'} ice` : ''}</div>
-              {item.toppingNames?.length > 0 && (
-                <>
-                  <span className="pg-item-divider" style={isHighContrast ? { color: '#ffffff' } : {}}> · </span>
-                  <span className="pg-item-toppings" style={isHighContrast ? { color: '#ffb3df', fontWeight: '800' } : {}}>
-                    {item.toppingNames.join(', ')}
-                  </span>
-                </>
-              )}
-            </small>
+            {!isFoodItem(item) && (
+              <small className="pg-ticket-item-detail" style={{ display: 'block' }}>
+                <span className="pg-item-size" style={isHighContrast ? { color: '#ffffff', fontWeight: '800' } : {}}>
+                  {item.size === 'M' ? 'Medium' : 'Large (+$0.50)'}
+                </span>
+                <div className="pg-item-customization">{item.temperature || 'Iced'} · {item.sweetnessLevel ?? 100}% sweetness{item.temperature === 'Iced' ? ` · ${item.iceLevel || 'Regular'} ice` : ''}</div>
+                {item.toppingNames?.length > 0 && (
+                  <>
+                    <span className="pg-item-divider" style={isHighContrast ? { color: '#ffffff' } : {}}> · </span>
+                    <span className="pg-item-toppings" style={isHighContrast ? { color: '#ffb3df', fontWeight: '800' } : {}}>
+                      {item.toppingNames.join(', ')}
+                    </span>
+                  </>
+                )}
+              </small>
+            )}
 
             <div className="pg-ticket-item-bottom">
               <strong className="pg-ticket-line-price" style={isHighContrast ? { color: '#ffb3df', fontWeight: '900' } : {}}>

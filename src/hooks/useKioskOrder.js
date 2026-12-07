@@ -3,14 +3,19 @@ import { isSlushBaseType } from '../utils/drinkOptions.js';
 const round = n => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 const makeItem = ({drink,toppings,size,quantity,temperature,iceLevel,sweetnessLevel}) => {
   const drinkId = Number(drink.itemid);
-  const selected = Array.isArray(toppings) ? toppings : (toppings ? [toppings] : []);
+  const isFood = String(drink.item_category || '').toLowerCase() === 'food';
+  const selected = isFood ? [] : (Array.isArray(toppings) ? toppings : (toppings ? [toppings] : []));
   const toppingIds = selected.map(t => Number(t.itemid)).filter(Number.isSafeInteger).sort((a,b) => a-b);
   const toppingNames = selected.map(t => t.item_name);
   const toppingPrice = selected.reduce((sum,t) => sum + Number(t.item_cost ?? 0), 0);
-  const actualTemperature = temperature === 'Hot' ? 'Hot' : 'Iced';
-  const actualIce = actualTemperature === 'Iced' ? (isSlushBaseType(drink.base_item_type) ? 'Regular' : (iceLevel || 'Regular')) : null;
-  const actualSweetness = sweetnessLevel == null ? 100 : Number(sweetnessLevel);
-  return {key: `${drinkId}:${size}:${toppingIds.join(',') || 'none'}:${actualTemperature}:${actualIce || 'none'}:${actualSweetness}`, temperature: actualTemperature, iceLevel: actualIce, sweetnessLevel: actualSweetness, drinkId, drinkName: drink.item_name, drinkPrice: Number(drink.item_cost), toppingIds, toppingNames, toppingPrice: Number(toppingPrice), size, quantity: Number(quantity)};
+  const actualTemperature = isFood ? null : (temperature === 'Hot' ? 'Hot' : 'Iced');
+  const actualIce = isFood ? null : (actualTemperature === 'Iced' ? (isSlushBaseType(drink.base_item_type) ? 'Regular' : (iceLevel || 'Regular')) : null);
+  const actualSweetness = isFood ? null : (sweetnessLevel == null ? 100 : Number(sweetnessLevel));
+  const itemSize = isFood ? null : size;
+  const key = isFood
+    ? `${drinkId}:food`
+    : `${drinkId}:${size}:${toppingIds.join(',') || 'none'}:${actualTemperature}:${actualIce || 'none'}:${actualSweetness}`;
+  return {key, item_category: drink.item_category ?? null, temperature: actualTemperature, iceLevel: actualIce, sweetnessLevel: actualSweetness, drinkId, drinkName: drink.item_name, drinkPrice: Number(drink.item_cost), toppingIds, toppingNames, toppingPrice: Number(toppingPrice), size: itemSize, quantity: Number(quantity)};
 };
 const merge = list => { const result = []; for (const item of list) { const found = result.find(other => other.key === item.key); if (found) found.quantity += item.quantity; else result.push({...item}); } return result; };
 export default function useKioskOrder() {

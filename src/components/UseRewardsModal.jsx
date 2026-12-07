@@ -29,6 +29,7 @@ function expandOrderUnits(items = []) {
                 size: item.size || "M",
                 toppingCount,
                 toppingLabel,
+                isFood: String(item.item_category || "").toLowerCase() === "food",
             });
         }
     }
@@ -55,7 +56,7 @@ export default function UseRewardsModal({
     const wasOpenRef = useRef(false);
 
     const orderItems = order?.items || [];
-    const drinkUnits = useMemo(() => expandOrderUnits(orderItems), [orderItems]);
+    const drinkUnits = useMemo(() => expandOrderUnits(orderItems).filter((unit) => !unit.isFood), [orderItems]);
 
     const totalDrinksCount = drinkUnits.length;
     const totalToppingsCount = useMemo(

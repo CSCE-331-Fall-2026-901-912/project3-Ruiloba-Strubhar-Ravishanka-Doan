@@ -163,7 +163,7 @@ export default function ManagerDashboardPage() {
     setSaving(true);
     setMenuError("");
     try {
-      const isTopping = form.item_category === "topping";
+      const isFoodOrTopping = form.item_category === "topping" || form.item_category === "food";
       const response = await fetch("/api/menu", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -172,8 +172,8 @@ export default function ManagerDashboardPage() {
           item_cal: Number(form.item_cal) || 0,
           item_cost: Number(form.item_cost) || 0,
           item_category: form.item_category,
-          base_item_type: isTopping ? null : (form.base_item_type.trim() || null),
-          temperature: isTopping ? "none" : form.temperature,
+          base_item_type: isFoodOrTopping ? null : (form.base_item_type.trim() || null),
+          temperature: isFoodOrTopping ? "none" : form.temperature,
           description: form.description.trim(),
         }),
       });
@@ -191,13 +191,13 @@ export default function ManagerDashboardPage() {
   const startEdit = (item) => {
     setEditingItem(item);
     setShowAdd(false);
-    const isTopping = item.item_category === "topping";
+    const isFoodOrTopping = item.item_category === "topping" || item.item_category === "food";
     setForm({
       item_name: item.item_name || "",
       item_cal: item.item_cal ?? "",
       item_cost: item.item_cost ?? "",
       item_category: item.item_category || "base_drink",
-      base_item_type: isTopping ? "" : (item.base_item_type || ""),
+      base_item_type: isFoodOrTopping ? "" : (item.base_item_type || ""),
       temperature: item.temperature === "none" ? "User Preference" : (item.temperature || "User Preference"),
       description: item.description || "",
     });
@@ -213,7 +213,7 @@ export default function ManagerDashboardPage() {
     setSaving(true);
     setMenuError("");
     try {
-      const isTopping = form.item_category === "topping";
+      const isFoodOrTopping = form.item_category === "topping" || form.item_category === "food";
       const response = await fetch(`/api/menu/${editingItem.itemid}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -222,8 +222,8 @@ export default function ManagerDashboardPage() {
           item_cal: Number(form.item_cal) || 0,
           item_cost: Number(form.item_cost) || 0,
           item_category: form.item_category,
-          base_item_type: isTopping ? null : (form.base_item_type.trim() || null),
-          temperature: isTopping ? "none" : form.temperature,
+          base_item_type: isFoodOrTopping ? null : (form.base_item_type.trim() || null),
+          temperature: isFoodOrTopping ? "none" : form.temperature,
           description: form.description.trim(),
         }),
       });
@@ -1029,7 +1029,7 @@ export default function ManagerDashboardPage() {
                   setForm({
                     ...form,
                     item_category: nextCategory,
-                    base_item_type: nextCategory === "topping" ? "" : form.base_item_type,
+                    base_item_type: (nextCategory === "topping" || nextCategory === "food") ? "" : form.base_item_type,
                   });
                 }}
                 style={inputStyle}
@@ -1037,15 +1037,16 @@ export default function ManagerDashboardPage() {
                 <option value="base_drink">base_drink</option>
                 <option value="seasonal_drink">seasonal_drink</option>
                 <option value="topping">topping</option>
+                <option value="food">food</option>
               </select>
             </div>
-            {form.item_category !== "topping" && <div>
+            {form.item_category !== "topping" && form.item_category !== "food" && <div>
               <label htmlFor="menu-item-temperature" style={{ display: "block", marginBottom: "6px", fontSize: "13px", fontWeight: "600" }}>Temperature</label>
               <select id="menu-item-temperature" value={form.temperature} onChange={event => setForm({ ...form, temperature: event.target.value })} style={inputStyle} required>
                 <option value="Hot">Hot</option><option value="Iced">Iced</option><option value="User Preference">User Preference</option>
               </select>
             </div>}
-            {form.item_category !== "topping" && <div>
+            {form.item_category !== "topping" && form.item_category !== "food" && <div>
               <label htmlFor="menu-item-base-type" style={{ display: "block", marginBottom: "6px", fontSize: "13px", fontWeight: "600" }}>Base item type</label>
               <input
                 id="menu-item-base-type"
