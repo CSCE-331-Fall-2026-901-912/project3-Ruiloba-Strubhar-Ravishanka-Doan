@@ -1,4 +1,12 @@
-import { menuTemperature, initialTemperature, isSlushBaseType } from '../utils/drinkOptions.js';
+import {
+  menuTemperature,
+  initialTemperature,
+  isSmoothieBaseType,
+  isFixedIceBaseType,
+  sweetnessMaxForBaseType,
+  sweetnessStepForBaseType,
+  normalizeSweetness,
+} from '../utils/drinkOptions.js';
 import DrinkAnimation from './DrinkAnimation.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 
@@ -18,10 +26,15 @@ export default function KioskCustomizeModal({
   const [size, setSize] = useState(isFood ? null : (editingItem?.size ?? 'M'));
   const [quantity, setQuantity] = useState(editingItem?.quantity ?? 1);
   const allowedTemperature = menuTemperature(drink.temperature);
-  const isSlushDrink = isSlushBaseType(drink.base_item_type);
+  const isSmoothieDrink = isSmoothieBaseType(drink.base_item_type);
+  const usesFixedIce = isFixedIceBaseType(drink.base_item_type);
+  const sweetnessMax = sweetnessMaxForBaseType(drink.base_item_type);
+  const sweetnessStep = sweetnessStepForBaseType(drink.base_item_type);
+  const sweetnessTicks = Array.from({ length: 6 }, (_, index) => (sweetnessMax / 5) * index);
+  const fixedIceLabel = isSmoothieDrink ? 'smoothies' : 'slush drinks';
   const [temperature, setTemperature] = useState(isFood ? null : (editingItem?.temperature ?? initialTemperature(drink.temperature)));
-  const [iceLevel, setIceLevel] = useState(isFood ? null : (isSlushDrink ? 'Regular' : (editingItem?.iceLevel ?? 'Regular')));
-  const [sweetnessLevel, setSweetnessLevel] = useState(isFood ? null : Math.max(0, Math.min(100, Math.round((editingItem?.sweetnessLevel ?? 100) / 20) * 20)));
+  const [iceLevel, setIceLevel] = useState(isFood ? null : (usesFixedIce ? 'Regular' : (editingItem?.iceLevel ?? 'Regular')));
+  const [sweetnessLevel, setSweetnessLevel] = useState(isFood ? null : Math.min(sweetnessMax, Math.round(normalizeSweetness(editingItem?.sweetnessLevel ?? 100, sweetnessMax) / sweetnessStep) * sweetnessStep));
   const [descriptionTopping, setDescriptionTopping] = useState(null);
   const [sealing, setSealing] = useState(false);
   const sealTimer = useRef(null);
@@ -129,7 +142,7 @@ export default function KioskCustomizeModal({
         <div className="pg-customize-layout">
           <div className="pg-customize-preview">
             {!isFood && <>
-            <DrinkAnimation baseDrink={drink} toppings={selectedToppings} size={size} sealing={sealing} temperature={temperature} iceLevel={isSlushDrink ? 'Regular' : iceLevel} />
+            <DrinkAnimation baseDrink={drink} toppings={selectedToppings} size={size} sealing={sealing} temperature={temperature} iceLevel={usesFixedIce ? 'Regular' : iceLevel} />
             <div className="pg-drink-options">
               {allowedTemperature === 'User Preference' && (
                 <fieldset className="pg-option-field" style={{ border: "none", padding: 0, margin: 0 }}>
@@ -178,8 +191,8 @@ export default function KioskCustomizeModal({
                   </div>
                 </fieldset>
               )}
-              {temperature === 'Iced' && (isSlushDrink ? (
-                <p className="pg-muted" role="status"><strong>Ice level:</strong> Regular (fixed for slush drinks)</p>
+              {temperature === 'Iced' && (usesFixedIce ? (
+                <p className="pg-muted" role="status"><strong>Ice level:</strong> Regular (fixed for {fixedIceLabel})</p>
               ) : (
                 <fieldset className="pg-ice-field">
                   <legend>Ice level</legend>
@@ -188,8 +201,8 @@ export default function KioskCustomizeModal({
               ))}
               <div className="pg-option-field">
                 <label htmlFor="pg-sweetness">Sweetness: <output htmlFor="pg-sweetness">{sweetnessLevel}%</output></label>
-                <input id="pg-sweetness" type="range" min="0" max="100" step="20" value={sweetnessLevel} onChange={event => setSweetnessLevel(Number(event.target.value))} />
-                <div className="pg-range-ends"><span>0%</span><span>20%</span><span>40%</span><span>60%</span><span>80%</span><span>100%</span></div>
+                <input id="pg-sweetness" type="range" min="0" max={sweetnessMax} step={sweetnessStep} value={sweetnessLevel} onChange={event => setSweetnessLevel(Number(event.target.value))} />
+                <div className="pg-range-ends">{sweetnessTicks.map(tick => <span key={tick}>{tick}%</span>)}</div>
               </div>
             </div>
             </>}
@@ -434,7 +447,7 @@ export default function KioskCustomizeModal({
                 }
                 if (sealing) return;
                 setSealing(true);
-                sealTimer.current = setTimeout(() => onAdd({ drink, toppings: selectedToppings, size, quantity, temperature, iceLevel: temperature === "Iced" ? (isSlushDrink ? 'Regular' : iceLevel) : null, sweetnessLevel }), 1000);
+                sealTimer.current = setTimeout(() => onAdd({ drink, toppings: selectedToppings, size, quantity, temperature, iceLevel: temperature === "Iced" ? (usesFixedIce ? 'Regular' : iceLevel) : null, sweetnessLevel }), 1000);
               }}
               disabled={sealing}
               aria-label={`${editingItem ? 'Save changes' : 'Add to order'}. Total price is $${(unit * quantity).toFixed(2)}`}

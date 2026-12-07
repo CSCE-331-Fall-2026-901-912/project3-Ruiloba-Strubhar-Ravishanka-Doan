@@ -287,7 +287,11 @@ app.get('/api/kiosk/drink-photo', async (req, res) => {
 });
 
 // Validate the requested options against the menu item's permitted temperature.
-function isSlushBaseType(value) { return String(value || '').trim().toLowerCase().includes('slush'); }
+function normalizeBaseType(value) { return String(value || '').trim().toLowerCase().replace(/[^a-z0-9]/g, ''); }
+function isSlushBaseType(value) { return normalizeBaseType(value).includes('slush'); }
+function isSmoothieBaseType(value) { return normalizeBaseType(value).includes('smoothie'); }
+function isMilkTeaBaseType(value) { return normalizeBaseType(value).includes('milktea'); }
+function isFixedIceBaseType(value) { return isSlushBaseType(value) || isSmoothieBaseType(value); }
 
 function drinkCustomization(menuTemperature, selection, baseItemType) {
   const allowed = String(menuTemperature || 'User Preference').toLowerCase().trim();
@@ -297,16 +301,17 @@ function drinkCustomization(menuTemperature, selection, baseItemType) {
   }
   const rawSweetness = String(selection.sweetnessLevel ?? '100').replace('%', '').trim();
   const sweetness = Number(rawSweetness);
-  if (!Number.isInteger(sweetness) || sweetness < 0 || sweetness > 100) {
+  const maxSweetness = isMilkTeaBaseType(baseItemType) ? 150 : 100;
+  if (!Number.isInteger(sweetness) || sweetness < 0 || sweetness > maxSweetness) {
     throw new Error('Invalid sweetness level');
   }
-  const isSlush = isSlushBaseType(baseItemType);
+  const hasFixedIce = isFixedIceBaseType(baseItemType);
   const rawIce = String(selection.iceLevel ?? 'Regular').trim();
   const normalizedIce = rawIce
     ? rawIce.charAt(0).toUpperCase() + rawIce.slice(1).toLowerCase()
     : 'Regular';
   const ice = requested === 'iced'
-    ? (isSlush ? 'Regular' : (['None', 'Less', 'Regular', 'More'].includes(normalizedIce) ? normalizedIce : null))
+    ? (hasFixedIce ? 'Regular' : (['None', 'Less', 'Regular', 'More'].includes(normalizedIce) ? normalizedIce : null))
     : 'none';
   if (requested === 'iced' && ice === null) {
     throw new Error('Invalid ice level');

@@ -1,4 +1,12 @@
-import { menuTemperature, initialTemperature, isSlushBaseType } from "../utils/drinkOptions.js";
+import {
+  menuTemperature,
+  initialTemperature,
+  isSmoothieBaseType,
+  isFixedIceBaseType,
+  sweetnessMaxForBaseType,
+  sweetnessStepForBaseType,
+  normalizeSweetness,
+} from "../utils/drinkOptions.js";
 import React, { useState, useEffect, useRef } from "react";
 import useOrder from "../hooks/useOrder.js";
 
@@ -286,8 +294,10 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
       item_category: item.item_category || menuDrink?.item_category || null
     });
     setSelectedTemperature(item.temperature || "Iced");
-    setSelectedIce(isSlushBaseType(baseItemType) ? "Regular" : (item.iceLevel || "Regular"));
-    setSelectedSweetness(Math.round((item.sweetnessLevel ?? 100) / 20) * 20);
+    setSelectedIce(isFixedIceBaseType(baseItemType) ? "Regular" : (item.iceLevel || "Regular"));
+    const sweetnessMax = sweetnessMaxForBaseType(baseItemType);
+    const sweetnessStep = sweetnessStepForBaseType(baseItemType);
+    setSelectedSweetness(Math.min(sweetnessMax, Math.round(normalizeSweetness(item.sweetnessLevel ?? 100, sweetnessMax) / sweetnessStep) * sweetnessStep));
     setSelectedSize(item.size);
     const existingToppings = Array.isArray(item.toppings) ? item.toppings : (item.topping && item.topping !== "None" ? String(item.topping).split(",").map(value => value.trim()).filter(Boolean) : []);
     setSelectedToppings(existingToppings);
@@ -357,7 +367,10 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
     : fontScale >= 1.1
       ? "repeat(2, minmax(0, 1fr))"
       : "repeat(auto-fill, minmax(min(180px, 100%), 1fr))";
-  const isSlushCustomization = isSlushBaseType(activeCustomization?.base_item_type);
+  const usesFixedIceCustomization = isFixedIceBaseType(activeCustomization?.base_item_type);
+  const isSmoothieCustomization = isSmoothieBaseType(activeCustomization?.base_item_type);
+  const sweetnessMax = sweetnessMaxForBaseType(activeCustomization?.base_item_type);
+  const sweetnessStep = sweetnessStepForBaseType(activeCustomization?.base_item_type);
   const isFoodCustomization = isFoodItem(activeCustomization);
 
   return (
@@ -787,12 +800,12 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
               {menuTemperature(activeCustomization.temperature) === 'User Preference' && <label>Temperature
                 <select value={selectedTemperature} onChange={event => setSelectedTemperature(event.target.value)}><option value="Hot">Hot</option><option value="Iced">Iced</option></select>
               </label>}
-              {selectedTemperature === 'Iced' && (isSlushCustomization ? (
-                <p role="status" style={{ margin: "0 0 12px 0", fontSize: "14px", fontWeight: "600", color: colors.purpleDark }}>Ice level: Regular (fixed for slush drinks)</p>
+              {selectedTemperature === 'Iced' && (usesFixedIceCustomization ? (
+                <p role="status" style={{ margin: "0 0 12px 0", fontSize: "14px", fontWeight: "600", color: colors.purpleDark }}>Ice level: Regular (fixed for {isSmoothieCustomization ? 'smoothies' : 'slush drinks'})</p>
               ) : (
                 <fieldset><legend>Ice level</legend><div className="cashier-ice-options">{['None', 'Less', 'Regular', 'More'].map(level => <label key={level}><input type="radio" name="cashier-ice" checked={selectedIce === level} onChange={() => setSelectedIce(level)} />{level}</label>)}</div></fieldset>
               ))}
-              <label>Sweetness: <output>{selectedSweetness}%</output><input type="range" min="0" max="100" step="20" value={selectedSweetness} onChange={event => setSelectedSweetness(Number(event.target.value))} /></label>
+              <label>Sweetness: <output>{selectedSweetness}%</output><input type="range" min="0" max={sweetnessMax} step={sweetnessStep} value={selectedSweetness} onChange={event => setSelectedSweetness(Number(event.target.value))} /></label>
             </div>)}
             {!isFoodCustomization && (<div style={{ marginBottom: "20px" }}>
               <span id="size-label" style={{ display: "block", marginBottom: "8px", fontSize: "14px", fontWeight: "600" }}>Select Size</span>
@@ -874,8 +887,8 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
                   const combinedCost = basePrice + toppingPrice + sizeSurcharge;
                   const itemSize = isFoodCustomization ? null : selectedSize;
                   const itemTemperature = isFoodCustomization ? null : selectedTemperature;
-                  const itemIceLevel = isFoodCustomization ? null : (selectedTemperature === "Iced" ? (isSlushCustomization ? "Regular" : selectedIce) : null);
-                  const itemSweetness = isFoodCustomization ? null : selectedSweetness;
+                  const itemIceLevel = isFoodCustomization ? null : (selectedTemperature === "Iced" ? (usesFixedIceCustomization ? "Regular" : selectedIce) : null);
+                  const itemSweetness = isFoodCustomization ? null : normalizeSweetness(selectedSweetness, sweetnessMax);
 
                   if (editingIndex !== null) {
                     const originalQuantity = order.items[editingIndex].quantity;

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { isSlushBaseType } from '../utils/drinkOptions.js';
+import { isFixedIceBaseType, sweetnessMaxForBaseType, normalizeSweetness } from '../utils/drinkOptions.js';
 const round = n => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 const makeItem = ({drink,toppings,size,quantity,temperature,iceLevel,sweetnessLevel}) => {
   const drinkId = Number(drink.itemid);
@@ -9,8 +9,8 @@ const makeItem = ({drink,toppings,size,quantity,temperature,iceLevel,sweetnessLe
   const toppingNames = selected.map(t => t.item_name);
   const toppingPrice = selected.reduce((sum,t) => sum + Number(t.item_cost ?? 0), 0);
   const actualTemperature = isFood ? null : (temperature === 'Hot' ? 'Hot' : 'Iced');
-  const actualIce = isFood ? null : (actualTemperature === 'Iced' ? (isSlushBaseType(drink.base_item_type) ? 'Regular' : (iceLevel || 'Regular')) : null);
-  const actualSweetness = isFood ? null : (sweetnessLevel == null ? 100 : Number(sweetnessLevel));
+  const actualIce = isFood ? null : (actualTemperature === 'Iced' ? (isFixedIceBaseType(drink.base_item_type) ? 'Regular' : (iceLevel || 'Regular')) : null);
+  const actualSweetness = isFood ? null : normalizeSweetness(sweetnessLevel == null ? 100 : sweetnessLevel, sweetnessMaxForBaseType(drink.base_item_type));
   const itemSize = isFood ? null : size;
   const key = isFood
     ? `${drinkId}:food`
