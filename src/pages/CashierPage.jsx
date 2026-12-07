@@ -269,7 +269,7 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
     });
     setSelectedTemperature(item.temperature || "Iced");
     setSelectedIce(item.iceLevel || "Regular");
-    setSelectedSweetness(Math.round((item.sweetnessLevel ?? 100)/20)*20);
+    setSelectedSweetness(Math.round((item.sweetnessLevel ?? 100) / 20) * 20);
     setSelectedSize(item.size);
     const existingToppings = Array.isArray(item.toppings) ? item.toppings : (item.topping && item.topping !== "None" ? String(item.topping).split(",").map(value => value.trim()).filter(Boolean) : []);
     setSelectedToppings(existingToppings);
@@ -516,7 +516,7 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
                     </div>
 
                     <div style={{ flexGrow: 1, overflow: "hidden" }}>
-                       <strong style={{ fontSize: "15px", color: isOutOfStock ? "#9ca3af" : colors.black, display: "-webkit-box", WebkitLineClamp: "2", WebkitBoxOrient: "vertical", overflow: "hidden", lineHeight: "1.3", overflowWrap: "anywhere" }}>
+                      <strong style={{ fontSize: "15px", color: isOutOfStock ? "#9ca3af" : colors.black, display: "-webkit-box", WebkitLineClamp: "2", WebkitBoxOrient: "vertical", overflow: "hidden", lineHeight: "1.3", overflowWrap: "anywhere" }}>
                         {drink.item_name || "Unnamed Drink"}
                       </strong>
                       <div style={{ marginTop: "4px", fontSize: "14px", color: isOutOfStock ? "#9ca3af" : "#4b5563", fontWeight: "600" }}>
@@ -763,7 +763,7 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
               {menuTemperature(activeCustomization.temperature) === 'User Preference' && <label>Temperature
                 <select value={selectedTemperature} onChange={event => setSelectedTemperature(event.target.value)}><option value="Hot">Hot</option><option value="Iced">Iced</option></select>
               </label>}
-              {selectedTemperature === 'Iced' && <fieldset><legend>Ice level</legend><div className="cashier-ice-options">{['None','Less','Regular','More'].map(level => <label key={level}><input type="radio" name="cashier-ice" checked={selectedIce === level} onChange={() => setSelectedIce(level)} />{level}</label>)}</div></fieldset>}
+              {selectedTemperature === 'Iced' && <fieldset><legend>Ice level</legend><div className="cashier-ice-options">{['None', 'Less', 'Regular', 'More'].map(level => <label key={level}><input type="radio" name="cashier-ice" checked={selectedIce === level} onChange={() => setSelectedIce(level)} />{level}</label>)}</div></fieldset>}
               <label>Sweetness: <output>{selectedSweetness}%</output><input type="range" min="0" max="100" step="20" value={selectedSweetness} onChange={event => setSelectedSweetness(Number(event.target.value))} /></label>
             </div>
             <div style={{ marginBottom: "20px" }}>
@@ -775,14 +775,59 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
             </div>
 
             <div style={{ marginBottom: "24px" }}>
-              <span id="toppings-label" style={{ display: "block", marginBottom: "8px", fontSize: "14px", fontWeight: "600" }}>Select Toppings</span>
+              <span id="toppings-label" style={{ display: "block", marginBottom: "4px", fontSize: "14px", fontWeight: "600" }}>Select Toppings</span>
+              {selectedTemperature === "Hot" && (
+                <p
+                  role="status"
+                  style={{
+                    margin: "0 0 8px 0",
+                    padding: "8px 10px",
+                    borderRadius: "8px",
+                    backgroundColor: colors.pink,
+                    color: colors.pinkDark,
+                    fontSize: "13px",
+                    fontWeight: "600",
+                    border: `1px solid ${colors.pinkDark}30`
+                  }}
+                >
+                  Only Whipped Cream is available for hot drinks.
+                </p>
+              )}
               <div style={{ display: "flex", flexDirection: "column", gap: "8px", maxHeight: "180px", overflowY: "auto", WebkitOverflowScrolling: "touch", touchAction: "pan-y", border: `1px solid ${colors.grayBorder}`, borderRadius: "10px", padding: "12px" }} role="group" aria-labelledby="toppings-label">
-                {toppingsList.map((top) => (
-                  <label key={top.itemid || Math.random()} style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "14px", cursor: "pointer" }}>
-                    <input type="checkbox" checked={selectedTemperature === "Hot" ? (selectedToppings.includes(top.item_name) && /whipped\s*cream/i.test(top.item_name)) : selectedToppings.includes(top.item_name)} disabled={selectedTemperature === "Hot" && !/whipped\s*cream/i.test(top.item_name)} onChange={() => handleToggleToppingSelection(top.item_name)} />
-                    {top.item_name} (+${parseFloat(top.item_cost || 0).toFixed(2)})
-                  </label>
-                ))}
+                {toppingsList.map((top) => {
+                  const isWhippedCream = /whipped\s*cream/i.test(top.item_name);
+                  const isDisabledForHot = selectedTemperature === "Hot" && !isWhippedCream;
+                  return (
+                    <label
+                      key={top.itemid || Math.random()}
+                      title={isDisabledForHot ? "Not available for hot drinks" : undefined}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "8px",
+                        fontSize: "14px",
+                        cursor: isDisabledForHot ? "not-allowed" : "pointer",
+                        color: isDisabledForHot ? "#9ca3af" : colors.black,
+                        opacity: isDisabledForHot ? 0.7 : 1
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isDisabledForHot ? false : selectedToppings.includes(top.item_name)}
+                        disabled={isDisabledForHot}
+                        onChange={() => handleToggleToppingSelection(top.item_name)}
+                      />
+                      <span style={{ textDecoration: isDisabledForHot ? "line-through" : "none" }}>
+                        {top.item_name} (+${parseFloat(top.item_cost || 0).toFixed(2)})
+                      </span>
+                      {isDisabledForHot && (
+                        <span style={{ fontSize: "11px", color: "#9ca3af", fontStyle: "italic" }}>
+                          (Not available for hot drinks)
+                        </span>
+                      )}
+                    </label>
+                  );
+                })}
               </div>
             </div>
 
@@ -823,7 +868,7 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
                       },
                       selectedSize,
                       uniqueToppings,
-                      {temperature: selectedTemperature, iceLevel: selectedTemperature === "Iced" ? selectedIce : null, sweetnessLevel: selectedSweetness}
+                      { temperature: selectedTemperature, iceLevel: selectedTemperature === "Iced" ? selectedIce : null, sweetnessLevel: selectedSweetness }
                     );
                   }
 

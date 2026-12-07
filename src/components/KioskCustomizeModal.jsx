@@ -2,7 +2,14 @@ import { menuTemperature, initialTemperature } from '../utils/drinkOptions.js';
 import DrinkAnimation from './DrinkAnimation.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 
-export default function KioskCustomizeModal({ drink, toppings, onClose, onAdd, editingItem = null }) {
+export default function KioskCustomizeModal({
+  drink,
+  toppings,
+  onClose,
+  onAdd,
+  editingItem = null,
+  isHighContrast = false,
+}) {
   const initialIds = editingItem?.toppingIds
     ? editingItem.toppingIds.map(String)
     : (editingItem?.toppingId != null ? [String(editingItem.toppingId)] : []);
@@ -33,7 +40,7 @@ export default function KioskCustomizeModal({ drink, toppings, onClose, onAdd, e
     if (event.key !== 'Tab' || !modalRef.current) return;
 
     const focusableElements = modalRef.current.querySelectorAll(
-      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
     );
     if (focusableElements.length === 0) return;
 
@@ -53,6 +60,8 @@ export default function KioskCustomizeModal({ drink, toppings, onClose, onAdd, e
     }
   };
 
+  const hotAllowed = item => /whipped\s*cream/i.test(item.item_name || '');
+
   const toggleTopping = (id) => {
     if (temperature === "Hot" && !hotAllowed(toppings.find(t => String(t.itemid) === id) || {})) return;
     const isChecked = selectedToppingIds.includes(id);
@@ -63,7 +72,6 @@ export default function KioskCustomizeModal({ drink, toppings, onClose, onAdd, e
     }
   };
 
-  const hotAllowed = item => /whipped\s*cream/i.test(item.item_name || '');
   const selectedToppings = toppings.filter(t => selectedToppingIds.includes(String(t.itemid)) && (temperature !== 'Hot' || hotAllowed(t)));
   const toppingPrice = selectedToppings.reduce((sum, item) => sum + Number(item.item_cost ?? 0), 0);
   const unit = Number(drink.item_cost) + toppingPrice + (size === 'L' ? 0.50 : 0);
@@ -73,7 +81,7 @@ export default function KioskCustomizeModal({ drink, toppings, onClose, onAdd, e
       <section
         ref={modalRef}
         onKeyDown={handleModalKeyDown}
-        className="pg-modal"
+        className={`pg-modal ${isHighContrast ? 'high-contrast' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="pg-customize-title"
@@ -104,104 +112,220 @@ export default function KioskCustomizeModal({ drink, toppings, onClose, onAdd, e
           </div>
           <div className="pg-customize-controls">
             {drink.description && <p className="pg-right-description">{drink.description}</p>}
-        <div style={{ marginBottom: "20px" }}>
-          <span id="pg-toppings-label" className="pg-label-heading" style={{ display: "block", marginBottom: "8px", fontSize: "14px", fontWeight: "600" }}>Toppings</span>
-          <div role="group" aria-labelledby="pg-toppings-label" className="pg-toppings-list-box" style={{ display: "flex", flexDirection: "column", gap: "8px", maxHeight: "180px", overflowY: "auto", WebkitOverflowScrolling: "touch", touchAction: "pan-y", border: "1px solid #d5b5e4", borderRadius: "10px", padding: "12px" }}>
-            {toppings.map(item => {
-              const itemIdStr = String(item.itemid);
-              return (
-                <div key={item.itemid} className="pg-topping-row">
-                <label className="pg-customize-label" style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "14px", cursor: "pointer" }}>
-                  <input
-                    type="checkbox"
-                    checked={selectedToppings.some(t => String(t.itemid) === itemIdStr)}
-                    disabled={temperature === "Hot" && !hotAllowed(item)}
-                    onChange={() => toggleTopping(itemIdStr)}
-                    aria-label={`${item.item_name} (+${Number(item.item_cost).toFixed(2)})`}
-                  />
-                  <span>{item.item_name} (+${Number(item.item_cost).toFixed(2)})</span>
-                </label>
-                {item.description && <button type="button" className="pg-topping-info" aria-label={`Details about ${item.item_name}`} title={`Details about ${item.item_name}`} onClick={() => setDescriptionTopping(item)}>Details</button>}
+            <div style={{ marginBottom: "20px" }}>
+              <span
+                id="pg-toppings-label"
+                className="pg-label-heading"
+                style={{
+                  display: "block",
+                  marginBottom: "6px",
+                  fontSize: "14px",
+                  fontWeight: isHighContrast ? "800" : "600",
+                  color: isHighContrast ? "#ffffff" : undefined,
+                }}
+              >
+                Toppings
+              </span>
+              {temperature === "Hot" && (
+                <p
+                  id="pg-hot-toppings-notice"
+                  role="status"
+                  aria-live="polite"
+                  style={isHighContrast ? {
+                    margin: "0 0 10px 0",
+                    padding: "10px 12px",
+                    borderRadius: "8px",
+                    backgroundColor: "#120024",
+                    color: "#ffb3df",
+                    fontSize: "14px",
+                    fontWeight: "800",
+                    border: "2px solid #ffb3df",
+                  } : {
+                    margin: "0 0 8px 0",
+                    padding: "8px 10px",
+                    borderRadius: "8px",
+                    backgroundColor: "#fff1f5",
+                    color: "#9f1239",
+                    fontSize: "13px",
+                    fontWeight: "600",
+                    border: "1px solid #fecdd3",
+                  }}
+                >
+                  Only Whipped Cream is available for hot drinks.
+                </p>
+              )}
+              <div
+                role="group"
+                aria-labelledby="pg-toppings-label"
+                aria-describedby={temperature === "Hot" ? "pg-hot-toppings-notice" : undefined}
+                className="pg-toppings-list-box"
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "8px",
+                  maxHeight: "180px",
+                  overflowY: "auto",
+                  WebkitOverflowScrolling: "touch",
+                  touchAction: "pan-y",
+                  border: isHighContrast ? "3px solid #ffffff" : "1px solid #d5b5e4",
+                  backgroundColor: isHighContrast ? "#120024" : undefined,
+                  borderRadius: "10px",
+                  padding: "12px",
+                }}
+              >
+                {toppings.map(item => {
+                  const itemIdStr = String(item.itemid);
+                  const isDisabledForHot = temperature === "Hot" && !hotAllowed(item);
+                  const textColor = isHighContrast
+                    ? (isDisabledForHot ? "#e2d4f0" : "#ffffff")
+                    : (isDisabledForHot ? "#4b5563" : undefined);
+                  return (
+                    <div key={item.itemid} className="pg-topping-row">
+                      <label
+                        className="pg-customize-label"
+                        title={isDisabledForHot ? "Not available for hot drinks" : undefined}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "8px",
+                          fontSize: "14px",
+                          fontWeight: isHighContrast ? "700" : undefined,
+                          color: textColor,
+                          cursor: isDisabledForHot ? "not-allowed" : "pointer",
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selectedToppings.some(t => String(t.itemid) === itemIdStr)}
+                          disabled={isDisabledForHot}
+                          aria-disabled={isDisabledForHot}
+                          onChange={() => toggleTopping(itemIdStr)}
+                          style={isHighContrast ? { accentColor: "#ffb3df", outline: isDisabledForHot ? "1px dashed #e2d4f0" : "1px solid #ffffff" } : undefined}
+                          aria-label={`${item.item_name} (+${Number(item.item_cost).toFixed(2)})${isDisabledForHot ? ', unavailable for hot drinks' : ''}`}
+                        />
+                        <span
+                          style={{
+                            textDecoration: isDisabledForHot ? "line-through" : "none",
+                            textDecorationThickness: isDisabledForHot ? "2px" : undefined,
+                          }}
+                        >
+                          {item.item_name} (+${Number(item.item_cost).toFixed(2)})
+                        </span>
+                        {isDisabledForHot && (
+                          <span
+                            style={{
+                              fontSize: "12px",
+                              fontWeight: isHighContrast ? "800" : "600",
+                              color: isHighContrast ? "#ffb3df" : "#9f1239",
+                            }}
+                          >
+                            (Unavailable for hot drinks)
+                          </span>
+                        )}
+                      </label>
+                      {item.description && <button type="button" className="pg-topping-info" aria-label={`Details about ${item.item_name}`} title={`Details about ${item.item_name}`} onClick={() => setDescriptionTopping(item)}>Details</button>}
+                    </div>
+                  );
+                })}
               </div>
-              );
-            })}
-          </div>
-        </div>
+            </div>
 
-        <fieldset className="pg-size" style={{ border: "none", padding: 0, margin: "0 0 24px 0" }}>
-          <legend style={{ fontWeight: "600", fontSize: "14px", marginBottom: "10px" }}>Size</legend>
-          <div style={{ display: "flex", gap: "12px" }}>
+            <fieldset className="pg-size" style={{ border: "none", padding: 0, margin: "0 0 24px 0" }}>
+              <legend style={{ fontWeight: isHighContrast ? "800" : "600", fontSize: "14px", marginBottom: "10px", color: isHighContrast ? "#ffffff" : undefined }}>Size</legend>
+              <div style={{ display: "flex", gap: "12px" }}>
+                <button
+                  type="button"
+                  onClick={() => setSize('M')}
+                  className={size === 'M' ? 'active' : ''}
+                  aria-pressed={size === 'M'}
+                  aria-label="Medium"
+                  style={isHighContrast ? {
+                    flex: 1,
+                    padding: "12px",
+                    borderRadius: "12px",
+                    border: size === 'M' ? "3px solid #ffb3df" : "2px solid #ffffff",
+                    background: size === 'M' ? "#ffffff" : "#120024",
+                    color: size === 'M' ? "#120024" : "#ffffff",
+                    fontWeight: "900",
+                    fontSize: "1rem",
+                    cursor: "pointer",
+                    transition: "all 0.15s ease"
+                  } : {
+                    flex: 1,
+                    padding: "12px",
+                    borderRadius: "12px",
+                    border: size === 'M' ? "2px solid #b78bc6" : "1px solid #d5b5e4",
+                    background: size === 'M' ? "#c49bd0" : "#fff",
+                    color: size === 'M' ? "#fff" : "#392c53",
+                    fontWeight: "700",
+                    fontSize: "1rem",
+                    cursor: "pointer",
+                    transition: "all 0.15s ease"
+                  }}
+                >
+                  Medium
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSize('L')}
+                  className={size === 'L' ? 'active' : ''}
+                  aria-pressed={size === 'L'}
+                  aria-label="Large (+$0.50)"
+                  style={isHighContrast ? {
+                    flex: 1,
+                    padding: "12px",
+                    borderRadius: "12px",
+                    border: size === 'L' ? "3px solid #ffb3df" : "2px solid #ffffff",
+                    background: size === 'L' ? "#ffffff" : "#120024",
+                    color: size === 'L' ? "#120024" : "#ffffff",
+                    fontWeight: "900",
+                    fontSize: "1rem",
+                    cursor: "pointer",
+                    transition: "all 0.15s ease"
+                  } : {
+                    flex: 1,
+                    padding: "12px",
+                    borderRadius: "12px",
+                    border: size === 'L' ? "2px solid #b78bc6" : "1px solid #d5b5e4",
+                    background: size === 'L' ? "#c49bd0" : "#fff",
+                    color: size === 'L' ? "#fff" : "#392c53",
+                    fontWeight: "700",
+                    fontSize: "1rem",
+                    cursor: "pointer",
+                    transition: "all 0.15s ease"
+                  }}
+                >
+                  Large (+$0.50)
+                </button>
+              </div>
+            </fieldset>
+
+            <div className="pg-quantity">
+              <span>Quantity</span>
+              <div>
+                <button type="button" onClick={() => setQuantity(Math.max(1, quantity - 1))} aria-label="Decrease quantity">−</button>
+                <strong>{quantity}</strong>
+                <button type="button" onClick={() => setQuantity(quantity + 1)} aria-label="Increase quantity">+</button>
+              </div>
+            </div>
+
             <button
+              className="pg-primary"
               type="button"
-              onClick={() => setSize('M')}
-              className={size === 'M' ? 'active' : ''}
-              aria-pressed={size === 'M'}
-              aria-label="Medium"
-              style={{
-                flex: 1,
-                padding: "12px",
-                borderRadius: "12px",
-                border: size === 'M' ? "2px solid #b78bc6" : "1px solid #d5b5e4",
-                background: size === 'M' ? "#c49bd0" : "#fff",
-                color: size === 'M' ? "#fff" : "#392c53",
-                fontWeight: "700",
-                fontSize: "1rem",
-                cursor: "pointer",
-                transition: "all 0.15s ease"
+              onClick={() => {
+                if (sealing) return;
+                setSealing(true);
+                sealTimer.current = setTimeout(() => onAdd({ drink, toppings: selectedToppings, size, quantity, temperature, iceLevel: temperature === "Iced" ? iceLevel : null, sweetnessLevel }), 1000);
               }}
+              disabled={sealing}
+              aria-label={`${editingItem ? 'Save changes' : 'Add to order'}. Total price is $${(unit * quantity).toFixed(2)}`}
             >
-              Medium
+              {sealing ? 'Sealing your drink…' : editingItem ? 'Save changes' : 'Add to order'} · ${(unit * quantity).toFixed(2)}
             </button>
-            <button
-              type="button"
-              onClick={() => setSize('L')}
-              className={size === 'L' ? 'active' : ''}
-              aria-pressed={size === 'L'}
-              aria-label="Large (+$0.50)"
-              style={{
-                flex: 1,
-                padding: "12px",
-                borderRadius: "12px",
-                border: size === 'L' ? "2px solid #b78bc6" : "1px solid #d5b5e4",
-                background: size === 'L' ? "#c49bd0" : "#fff",
-                color: size === 'L' ? "#fff" : "#392c53",
-                fontWeight: "700",
-                fontSize: "1rem",
-                cursor: "pointer",
-                transition: "all 0.15s ease"
-              }}
-            >
-              Large (+$0.50)
-            </button>
-          </div>
-        </fieldset>
-
-        <div className="pg-quantity">
-          <span>Quantity</span>
-          <div>
-            <button type="button" onClick={() => setQuantity(Math.max(1, quantity - 1))} aria-label="Decrease quantity">−</button>
-            <strong>{quantity}</strong>
-            <button type="button" onClick={() => setQuantity(quantity + 1)} aria-label="Increase quantity">+</button>
-          </div>
-        </div>
-
-        <button
-          className="pg-primary"
-          type="button"
-          onClick={() => {
-            if (sealing) return;
-            setSealing(true);
-            sealTimer.current = setTimeout(() => onAdd({ drink, toppings: selectedToppings, size, quantity, temperature, iceLevel: temperature === "Iced" ? iceLevel : null, sweetnessLevel }), 1000);
-          }}
-          disabled={sealing}
-          aria-label={`${editingItem ? 'Save changes' : 'Add to order'}. Total price is $${(unit * quantity).toFixed(2)}`}
-        >
-          {sealing ? 'Sealing your drink…' : editingItem ? 'Save changes' : 'Add to order'} · ${(unit * quantity).toFixed(2)}
-        </button>
           </div>
         </div>
         {descriptionTopping && <div className="pg-info-overlay" onMouseDown={event => { if (event.target === event.currentTarget) setDescriptionTopping(null); }}>
-          <section className="pg-info-dialog" role="dialog" aria-modal="true" aria-labelledby="pg-info-title" aria-describedby="pg-info-description">
+          <section className={`pg-info-dialog ${isHighContrast ? 'high-contrast' : ''}`} role="dialog" aria-modal="true" aria-labelledby="pg-info-title" aria-describedby="pg-info-description">
             <button type="button" className="pg-info-close" aria-label="Close topping description" onClick={() => setDescriptionTopping(null)}>×</button>
             <h3 id="pg-info-title">{descriptionTopping.item_name}</h3>
             <p id="pg-info-description">{descriptionTopping.description}</p>
