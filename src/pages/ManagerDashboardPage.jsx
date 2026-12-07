@@ -15,8 +15,8 @@ const colors = {
   grayBg: "#f9fafb",
 };
 
-const todayDate = new Date().toISOString().slice(0, 10);
-const monthAgoDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+const todayDate = new Date().toLocaleDateString("en-CA");
+const monthAgoDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toLocaleDateString("en-CA");
 
 const emptyForm = {
   item_name: "",
@@ -306,7 +306,8 @@ export default function ManagerDashboardPage() {
     setReportData(null);
     const option = reportOptions.find((item) => item.value === reportType);
     try {
-      if (!startDate || !endDate || startDate > endDate || startDate < "2025-09-27" || endDate > new Date().toLocaleDateString("en-CA")) {
+      const maxToday = new Date().toLocaleDateString("en-CA");
+      if (!startDate || !endDate || startDate > endDate || startDate < "2025-09-27" || endDate > maxToday) {
         throw new Error("Please select a valid date range (start date must be before or equal to end date).");
       }
       const params = new URLSearchParams();
@@ -625,21 +626,7 @@ export default function ManagerDashboardPage() {
           {!supplies.length && <tr><td colSpan={6} style={tdStyle}>No supplies to display.</td></tr>}</tbody></table></div>
       </section>}
       {inventoryDialog && <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.5)', zIndex: 1200, display: 'grid', placeItems: 'center', padding: 16 }} onMouseDown={e => { if (e.target === e.currentTarget) setInventoryDialog(null); }}><form role="dialog" aria-modal="true" aria-label="Inventory editor" onSubmit={saveInventory} style={{ background: 'white', padding: 24, borderRadius: 12, width: 'min(430px,95vw)', display: 'grid', gap: 12 }}><h3>{inventoryDialog.mode === 'stock' ? 'Update Stock / Restock' : inventoryDialog.mode === 'add' ? 'Add Supply' : 'Edit Supply'}</h3>
-        {inventoryDialog.mode === 'stock' ? <>
-          <label htmlFor="stock-action-select">Action
-            <select id="stock-action-select" aria-describedby="stock-action-help" style={inputStyle} value={stockAction} onChange={e => setStockAction(e.target.value)}>
-              <option value="usage">Update Stock (new count)</option>
-              <option value="restock">Restock (amount added)</option>
-            </select>
-          </label>
-          <p id="stock-action-help" style={{ margin: '-6px 0 4px', fontSize: 13, color: '#4b5563' }}>
-            {stockAction === 'usage'
-              ? 'Sets the stock to the exact quantity you counted on hand.'
-              : 'Adds the newly received quantity to the current stock.'}
-          </p>
-          <p style={{ margin: '4px 0' }}>Current quantity: {inventoryDialog.item.supply_qty}</p>
-          <label>{stockAction === 'usage' ? 'New counted quantity' : 'Quantity to add'} <input required type="number" min="0" style={inputStyle} value={inventoryForm.supply_qty} onChange={e => setInventoryForm({ ...inventoryForm, supply_qty: e.target.value })} /></label>
-        </> : <>{[['supply_name', 'Supply Name', 'text'], ['supply_order_units', 'Supply Units', 'text'], ['supply_cost', 'Supply Cost', 'number'], ...(inventoryDialog.mode === 'add' ? [['supply_qty', 'Initial Quantity', 'number']] : [])].map(([key, label, type]) => <label key={key}>{label}<input required style={inputStyle} type={type} min={type === 'number' ? '0' : undefined} step={key === 'supply_cost' ? '0.01' : undefined} value={inventoryForm[key] ?? ''} onChange={e => setInventoryForm({ ...inventoryForm, [key]: e.target.value })} /></label>)}</>}
+        {inventoryDialog.mode === 'stock' ? <><label>Action <select style={inputStyle} value={stockAction} aria-describedby="stock-action-help" onChange={e => setStockAction(e.target.value)}><option value="usage">Update Stock (new count)</option><option value="restock">Restock (amount added)</option></select></label><p id="stock-action-help" style={{ margin: '-4px 0 4px', fontSize: 13, color: '#4b5563' }}>{stockAction === 'usage' ? 'Sets the stock to the exact quantity you counted on hand.' : 'Adds the newly received quantity to the current stock.'}</p><p>Current quantity: {inventoryDialog.item.supply_qty}</p><label>{stockAction === 'usage' ? 'New counted quantity' : 'Quantity to add'} <input required type="number" min="0" style={inputStyle} value={inventoryForm.supply_qty} onChange={e => setInventoryForm({ ...inventoryForm, supply_qty: e.target.value })} /></label></> : <>{[['supply_name', 'Supply Name', 'text'], ['supply_order_units', 'Supply Units', 'text'], ['supply_cost', 'Supply Cost', 'number'], ...(inventoryDialog.mode === 'add' ? [['supply_qty', 'Initial Quantity', 'number']] : [])].map(([key, label, type]) => <label key={key}>{label}<input required style={inputStyle} type={type} min={type === 'number' ? '0' : undefined} step={key === 'supply_cost' ? '0.01' : undefined} value={inventoryForm[key] ?? ''} onChange={e => setInventoryForm({ ...inventoryForm, [key]: e.target.value })} /></label>)}</>}
         {inventoryError && <p role="alert">{inventoryError}</p>}<div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}><button type="button" style={buttonStyle(colors.grayBg, colors.black)} onClick={() => setInventoryDialog(null)}>Cancel</button><button type="submit" style={buttonStyle(colors.purpleDark, colors.white)}>Save</button></div></form></div>}
       {activeTab === "reports" && (
         <section role="tabpanel" aria-label="Reports section">
