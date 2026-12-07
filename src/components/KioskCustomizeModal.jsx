@@ -26,10 +26,33 @@ export default function KioskCustomizeModal({
 
   const modalRef = useRef(null);
   const closeRef = useRef(null);
+  const infoCloseRef = useRef(null);
+  const lastTriggerRef = useRef(null);
+
+  const closeDescriptionDialog = () => {
+    setDescriptionTopping(null);
+    requestAnimationFrame(() => {
+      if (lastTriggerRef.current && typeof lastTriggerRef.current.focus === 'function') {
+        lastTriggerRef.current.focus();
+      }
+    });
+  };
 
   useEffect(() => {
-    closeRef.current?.focus();
-    const handleKey = event => { if (event.key === 'Escape') { if (descriptionTopping) setDescriptionTopping(null); else onClose(); } };
+    if (descriptionTopping) {
+      infoCloseRef.current?.focus();
+    } else if (!lastTriggerRef.current) {
+      closeRef.current?.focus();
+    }
+  }, [descriptionTopping]);
+
+  useEffect(() => {
+    const handleKey = event => {
+      if (event.key === 'Escape') {
+        if (descriptionTopping) closeDescriptionDialog();
+        else onClose();
+      }
+    };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
   }, [onClose, descriptionTopping]);
@@ -38,6 +61,14 @@ export default function KioskCustomizeModal({
 
   const handleModalKeyDown = (event) => {
     if (event.key !== 'Tab' || !modalRef.current) return;
+
+    if (descriptionTopping) {
+      if (infoCloseRef.current) {
+        infoCloseRef.current.focus();
+        event.preventDefault();
+      }
+      return;
+    }
 
     const focusableElements = modalRef.current.querySelectorAll(
       'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -95,10 +126,53 @@ export default function KioskCustomizeModal({
           <div className="pg-customize-preview">
             <DrinkAnimation baseDrink={drink} toppings={selectedToppings} size={size} sealing={sealing} temperature={temperature} iceLevel={iceLevel} />
             <div className="pg-drink-options">
-              {allowedTemperature === 'User Preference' && <div className="pg-option-field">
-                <label htmlFor="pg-temperature">Temperature</label>
-                <select id="pg-temperature" value={temperature} onChange={event => setTemperature(event.target.value)}><option value="Iced">Iced</option><option value="Hot">Hot</option></select>
-              </div>}
+              {allowedTemperature === 'User Preference' && (
+                <fieldset className="pg-option-field" style={{ border: "none", padding: 0, margin: 0 }}>
+                  <legend style={{ fontWeight: isHighContrast ? "800" : "600", fontSize: "18px", marginBottom: "8px", color: isHighContrast ? "#ffffff" : undefined }}>
+                    Temperature
+                  </legend>
+                  <div style={{ display: "flex", gap: "10px" }}>
+                    {['Iced', 'Hot'].map(tempOption => {
+                      const isSelected = temperature === tempOption;
+                      return (
+                        <button
+                          key={tempOption}
+                          type="button"
+                          onClick={() => setTemperature(tempOption)}
+                          className={isSelected ? 'active' : ''}
+                          aria-pressed={isSelected}
+                          aria-label={`${tempOption} temperature`}
+                          style={isHighContrast ? {
+                            flex: 1,
+                            padding: "10px 12px",
+                            borderRadius: "10px",
+                            border: isSelected ? "3px solid #ffb3df" : "2px solid #ffffff",
+                            background: isSelected ? "#ffffff" : "#120024",
+                            color: isSelected ? "#120024" : "#ffffff",
+                            fontWeight: "900",
+                            fontSize: "0.95rem",
+                            cursor: "pointer",
+                            transition: "all 0.15s ease"
+                          } : {
+                            flex: 1,
+                            padding: "10px 12px",
+                            borderRadius: "10px",
+                            border: isSelected ? "2px solid #b78bc6" : "1px solid #d5b5e4",
+                            background: isSelected ? "#c49bd0" : "#fff",
+                            color: isSelected ? "#fff" : "#392c53",
+                            fontWeight: "700",
+                            fontSize: "0.95rem",
+                            cursor: "pointer",
+                            transition: "all 0.15s ease"
+                          }}
+                        >
+                          {tempOption}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+              )}
               {temperature === 'Iced' && <fieldset className="pg-ice-field">
                 <legend>Ice level</legend>
                 <div className="pg-ice-options">{['None', 'Less', 'Regular', 'More'].map(level => <label key={level}><input type="radio" name="pg-ice" value={level} checked={iceLevel === level} onChange={() => setIceLevel(level)} />{level}</label>)}</div>
@@ -111,7 +185,22 @@ export default function KioskCustomizeModal({
             </div>
           </div>
           <div className="pg-customize-controls">
-            {drink.description && <p className="pg-right-description">{drink.description}</p>}
+            {drink.description && (
+              <div style={{ marginBottom: "16px" }}>
+                <h3
+                  className="pg-label-heading"
+                  style={{
+                    margin: "0 0 6px 0",
+                    fontSize: "20px",
+                    fontWeight: isHighContrast ? "1000" : "800",
+                    color: isHighContrast ? "#ffffff" : undefined,
+                  }}
+                >
+                  Drink Description
+                </h3>
+                <p className="pg-right-description" style={{ margin: 0 }}>{drink.description}</p>
+              </div>
+            )}
             <div style={{ marginBottom: "20px" }}>
               <span
                 id="pg-toppings-label"
@@ -119,7 +208,7 @@ export default function KioskCustomizeModal({
                 style={{
                   display: "block",
                   marginBottom: "6px",
-                  fontSize: "14px",
+                  fontSize: "18px",
                   fontWeight: isHighContrast ? "800" : "600",
                   color: isHighContrast ? "#ffffff" : undefined,
                 }}
@@ -223,7 +312,20 @@ export default function KioskCustomizeModal({
                           </span>
                         )}
                       </label>
-                      {item.description && <button type="button" className="pg-topping-info" aria-label={`Details about ${item.item_name}`} title={`Details about ${item.item_name}`} onClick={() => setDescriptionTopping(item)}>Details</button>}
+                      {item.description && (
+                        <button
+                          type="button"
+                          className="pg-topping-info"
+                          aria-label={`Details about ${item.item_name}`}
+                          title={`Details about ${item.item_name}`}
+                          onClick={event => {
+                            lastTriggerRef.current = event.currentTarget;
+                            setDescriptionTopping(item);
+                          }}
+                        >
+                          Details
+                        </button>
+                      )}
                     </div>
                   );
                 })}
@@ -231,7 +333,7 @@ export default function KioskCustomizeModal({
             </div>
 
             <fieldset className="pg-size" style={{ border: "none", padding: 0, margin: "0 0 24px 0" }}>
-              <legend style={{ fontWeight: isHighContrast ? "800" : "600", fontSize: "14px", marginBottom: "10px", color: isHighContrast ? "#ffffff" : undefined }}>Size</legend>
+              <legend style={{ fontWeight: isHighContrast ? "800" : "600", fontSize: "18px", marginBottom: "10px", color: isHighContrast ? "#ffffff" : undefined }}>Size</legend>
               <div style={{ display: "flex", gap: "12px" }}>
                 <button
                   type="button"
@@ -301,7 +403,9 @@ export default function KioskCustomizeModal({
             </fieldset>
 
             <div className="pg-quantity">
-              <span>Quantity</span>
+              <span style={{ fontSize: '18px', fontWeight: isHighContrast ? "800" : "600" }}>Quantity</span>
+
+
               <div>
                 <button type="button" onClick={() => setQuantity(Math.max(1, quantity - 1))} aria-label="Decrease quantity">−</button>
                 <strong>{quantity}</strong>
@@ -324,11 +428,33 @@ export default function KioskCustomizeModal({
             </button>
           </div>
         </div>
-        {descriptionTopping && <div className="pg-info-overlay" onMouseDown={event => { if (event.target === event.currentTarget) setDescriptionTopping(null); }}>
-          <section className={`pg-info-dialog ${isHighContrast ? 'high-contrast' : ''}`} role="dialog" aria-modal="true" aria-labelledby="pg-info-title" aria-describedby="pg-info-description">
-            <button type="button" className="pg-info-close" aria-label="Close topping description" onClick={() => setDescriptionTopping(null)}>×</button>
-            <h3 id="pg-info-title">{descriptionTopping.item_name}</h3>
-            <p id="pg-info-description">{descriptionTopping.description}</p>
+        {descriptionTopping && <div className="pg-info-overlay" onMouseDown={event => { if (event.target === event.currentTarget) closeDescriptionDialog(); }}>
+          <section
+            className={`pg-info-dialog ${isHighContrast ? 'high-contrast' : ''}`}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="pg-info-title"
+            aria-describedby="pg-info-description"
+            style={{ position: "relative", paddingTop: "56px" }}
+          >
+            <button
+              ref={infoCloseRef}
+              type="button"
+              className="pg-info-close"
+              aria-label="Close topping description"
+              onClick={closeDescriptionDialog}
+              style={{
+                position: "absolute",
+                top: "14px",
+                right: "14px",
+                left: "auto",
+                margin: 0,
+              }}
+            >
+              ×
+            </button>
+            <h3 id="pg-info-title" style={{ marginTop: 0, paddingRight: "48px" }}>{descriptionTopping.item_name}</h3>
+            <p id="pg-info-description" style={{ marginBottom: 0 }}>{descriptionTopping.description}</p>
           </section>
         </div>}
       </section>
