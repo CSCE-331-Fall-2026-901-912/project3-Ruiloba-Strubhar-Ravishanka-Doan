@@ -1,9 +1,16 @@
 import fs from "node:fs";
+import { createHash } from "node:crypto";
 import express from "express";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import pkg from 'pg';
 const { Pool } = pkg;
+import {
+  addDrinkInventoryNeeds,
+  addOrderPackagingNeeds,
+  createInventoryNeeds,
+  deductInventory,
+} from './inventory.js';
 
 const app = express();
 const port = process.env.PORT || 3000;
@@ -58,6 +65,18 @@ async function ensureRewardsTable() {
       email VARCHAR(255) UNIQUE NOT NULL,
       password VARCHAR(255) NOT NULL,
       points INTEGER NOT NULL DEFAULT 0,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+}
+
+async function ensureOrderIdempotencyTable() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS order_request_keys (
+      request_key UUID PRIMARY KEY,
+      request_hash CHAR(64) NOT NULL,
+      response_status SMALLINT NOT NULL,
+      response_body JSONB NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `);
@@ -325,6 +344,41 @@ function drinkCustomization(menuTemperature, selection, baseItemType) {
 
 const noDrinkCustomization = { temperature: 'none', iceLevel: 'none', sweetnessLevel: 'none' };
 
+function getOrderRequestIdentity(req) {
+  const key = String(req.get('Idempotency-Key') || '').trim();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(key)) {
+    return null;
+  }
+  const requestHash = createHash('sha256')
+    .update(JSON.stringify({ path: req.path, body: req.body ?? {} }))
+    .digest('hex');
+  return { key, requestHash };
+}
+
+async function replayOrderRequest(client, identity, res) {
+  const result = await client.query(
+    'SELECT request_hash, response_status, response_body FROM order_request_keys WHERE request_key=$1',
+    [identity.key]
+  );
+  if (!result.rowCount) return false;
+  if (result.rows[0].request_hash.trim() !== identity.requestHash) {
+    await client.query('ROLLBACK');
+    res.status(409).json({ error: 'This order request key was already used for a different order.' });
+    return true;
+  }
+  await client.query('COMMIT');
+  res.status(result.rows[0].response_status).json(result.rows[0].response_body);
+  return true;
+}
+
+async function saveOrderRequest(client, identity, status, body) {
+  await client.query(
+    `INSERT INTO order_request_keys(request_key,request_hash,response_status,response_body)
+     VALUES ($1,$2,$3,$4)`,
+    [identity.key, identity.requestHash, status, body]
+  );
+}
+
 // POST API: Finalizes item orders inside a safe transaction boundary
 app.post('/api/orders', async (req, res) => {
   const { items, subtotal, tax, tip, total, payType } = req.body;
@@ -334,12 +388,16 @@ app.post('/api/orders', async (req, res) => {
   if (!Array.isArray(items) || items.length === 0) {
     return res.status(400).json({ error: "Please add a drink." });
   }
+  const requestIdentity = getOrderRequestIdentity(req);
+  if (!requestIdentity) return res.status(400).json({ error: 'A valid Idempotency-Key is required.' });
   const client = await pool.connect();
 
   try {
     await client.query('BEGIN');
     await client.query('SELECT pg_advisory_xact_lock($1)', [3312026]);
-    const drinkInventoryNeeds = { mediumCups: 0, largeCups: 0, lids: 0 };
+    if (await replayOrderRequest(client, requestIdentity, res)) return;
+    const inventoryNeeds = createInventoryNeeds();
+    let drinkCount = 0;
 
     // Generate the next incremental order identity signature securely
     const idResult = await client.query('SELECT MAX(orderid) FROM order_history');
@@ -359,26 +417,27 @@ app.post('/api/orders', async (req, res) => {
       const itemId = Number(item.id ?? item.itemid ?? item.drinkId);
       const drinkName = item.drink_name || item.item_name || item.drinkName;
       const menuRow = Number.isInteger(itemId) && itemId > 0
-        ? await client.query('SELECT temperature, base_item_type, item_category FROM menu WHERE itemid = $1', [itemId])
-        : await client.query('SELECT temperature, base_item_type, item_category FROM menu WHERE LOWER(item_name) = LOWER($1) LIMIT 1', [drinkName]);
+        ? await client.query('SELECT item_name, temperature, base_item_type, item_category FROM menu WHERE itemid = $1', [itemId])
+        : await client.query('SELECT item_name, temperature, base_item_type, item_category FROM menu WHERE LOWER(item_name) = LOWER($1) LIMIT 1', [drinkName]);
       if (!menuRow.rows.length) throw new Error('Drink not found');
       const menuItem = menuRow.rows[0];
       const isFood = menuItem.item_category === 'food';
+      const selectedToppings = isFood
+        ? []
+        : (Array.isArray(item.toppings)
+          ? item.toppings
+          : (Array.isArray(item.topping) ? item.topping : String(item.topping || '').split(',').map(value => value.trim()).filter(Boolean)));
       if (!isFood) {
         const quantity = Number(item.quantity);
         if (!Number.isSafeInteger(quantity) || quantity < 1) throw new Error('Invalid drink quantity');
         const size = String(item.size || '').toUpperCase();
         if (!['M', 'L'].includes(size)) throw new Error('Invalid drink selection');
-        drinkInventoryNeeds.lids += quantity;
-        if (size === 'M') drinkInventoryNeeds.mediumCups += quantity;
-        if (size === 'L') drinkInventoryNeeds.largeCups += quantity;
+        drinkCount += addDrinkInventoryNeeds(inventoryNeeds, menuItem, size, quantity, selectedToppings);
       }
       const customization = isFood
         ? noDrinkCustomization
         : drinkCustomization(menuItem.temperature, item, menuItem.base_item_type);
-      const toppingLabel = isFood
-        ? 'None'
-        : ((Array.isArray(item.toppings) ? item.toppings : (Array.isArray(item.topping) ? item.topping : [item.topping])).filter(Boolean).join(', ') || 'None');
+      const toppingLabel = selectedToppings.join(', ') || 'None';
 
       const insertQuery = `
         INSERT INTO order_history (
@@ -405,12 +464,15 @@ app.post('/api/orders', async (req, res) => {
 
       await client.query(insertQuery, values);
     }
-    await deductDrinkInventory(client, drinkInventoryNeeds);
+    addOrderPackagingNeeds(inventoryNeeds, drinkCount);
+    await deductInventory(client, inventoryNeeds);
 
+    const responseBody = { success: true, orderId: newOrderId };
+    await saveOrderRequest(client, requestIdentity, 201, responseBody);
     await client.query('COMMIT');
-    res.status(201).json({ success: true, orderId: newOrderId });
+    res.status(201).json(responseBody);
   } catch (err) {
-    await client.query('ROLLBACK');
+    if (client) await client.query('ROLLBACK');
     console.error("Order processing pipeline failure:", err);
     const clientError = err.message?.startsWith('Insufficient stock') || err.message === 'Invalid drink quantity' || err.message === 'Invalid drink selection';
     res.status(clientError ? 400 : 500).json({ error: clientError ? err.message : 'Order processing pipeline failure' });
@@ -671,46 +733,6 @@ async function inventoryTransaction(fn) {
   finally { client.release(); }
 }
 const inventoryFailure = (res, e) => { console.error('Inventory operation:', e); res.status(e.message?.includes('valid') || e.message?.includes('quantity') || e.message?.includes('stock') ? 400 : 500).json({ error: e.message }); };
-async function deductDrinkInventory(client, needs) {
-  const deductions = [
-    { key: 'mediumCups', names: ['m_cups'], amount: needs.mediumCups, label: 'Medium cups (m_cups)' },
-    { key: 'largeCups', names: ['l_cups'], amount: needs.largeCups, label: 'Large cups (l_cups)' },
-    { key: 'lids', names: ['lids'], amount: needs.lids, label: 'Lids (lids)' }
-  ].filter(item => item.amount > 0);
-  if (!deductions.length) return;
-
-  for (const deduction of deductions) {
-    const result = await client.query(
-      `SELECT supply_id, supply_name, supply_qty
-       FROM inventory
-       WHERE is_active = TRUE AND LOWER(supply_name) = ANY($1::text[])
-       FOR UPDATE`,
-      [deduction.names]
-    );
-    if (!result.rowCount) throw new Error(`Insufficient stock for ${deduction.label}: inventory item is unavailable`);
-    const supply = result.rows[0];
-    const current = Number(supply.supply_qty);
-    if (!Number.isSafeInteger(current) || current < deduction.amount) {
-      throw new Error(`Insufficient stock for ${deduction.label}`);
-    }
-  }
-
-  for (const deduction of deductions) {
-    const updated = await client.query(
-      `UPDATE inventory
-       SET supply_qty = supply_qty - $1, change_type = 'usage', recorded_at = NOW()
-       WHERE is_active = TRUE AND LOWER(supply_name) = ANY($2::text[])
-       RETURNING supply_id, supply_qty`,
-      [deduction.amount, deduction.names]
-    );
-    if (!updated.rowCount) throw new Error(`Insufficient stock for ${deduction.label}: inventory item is unavailable`);
-    await client.query(
-      `INSERT INTO inventory_history(supply_id,quantity_change,quantity_after,change_type,recorded_at)
-       VALUES ($1,$2,$3,'usage',NOW())`,
-      [updated.rows[0].supply_id, -deduction.amount, updated.rows[0].supply_qty]
-    );
-  }
-}
 app.get('/api/inventory', async (_req, res) => {
   try { const r = await pool.query('SELECT * FROM inventory WHERE is_active = TRUE ORDER BY supply_name'); res.json(r.rows); }
   catch (e) { inventoryFailure(res, e); }
@@ -756,6 +778,8 @@ app.post('/api/kiosk/orders', async (req, res) => {
   const { items, tip = 0, payType, discountAmount = 0 } = req.body || {};
   if (!['mobile', 'cash', 'card'].includes(payType)) return res.status(400).json({ error: 'Please select Mobile, Cash, or Card.' });
   if (!Array.isArray(items) || items.length === 0 || items.length > 100) return res.status(400).json({ error: 'Please add a drink.' });
+  const requestIdentity = getOrderRequestIdentity(req);
+  if (!requestIdentity) return res.status(400).json({ error: 'A valid Idempotency-Key is required.' });
   const tipCents = Math.round(Number(tip) * 100);
   if (!Number.isSafeInteger(tipCents) || tipCents < 0 || tipCents > 100000) return res.status(400).json({ error: 'Invalid tip.' });
   const rawDiscountCents = Math.max(0, Math.round(Number(discountAmount || 0) * 100));
@@ -764,9 +788,12 @@ app.post('/api/kiosk/orders', async (req, res) => {
     client = await pool.connect();
     await client.query('BEGIN');
     await client.query('SELECT pg_advisory_xact_lock($1)', [3312026]);
+    if (await replayOrderRequest(client, requestIdentity, res)) return;
     const idResult = await client.query('SELECT COALESCE(MAX(orderid), 0) AS max_id FROM order_history');
     const orderId = Number(idResult.rows[0].max_id) + 1;
     let subtotalCents = 0;
+    let drinkCount = 0;
+    const inventoryNeeds = createInventoryNeeds();
     const lines = [];
     for (const item of items) {
       const drinkId = Number(item.drinkId), quantity = Number(item.quantity);
@@ -791,6 +818,9 @@ app.post('/api/kiosk/orders', async (req, res) => {
         }
       }
       const toppingName = toppingNames.length ? toppingNames.join(', ') : 'None';
+      if (!isFood) {
+        drinkCount += addDrinkInventoryNeeds(inventoryNeeds, drink, size, quantity, toppingNames);
+      }
       const lineCents = (Math.round(Number(drink.item_cost) * 100) + toppingCents + (!isFood && size === 'L' ? 50 : 0)) * quantity;
       if (!Number.isSafeInteger(lineCents) || lineCents < 0) throw new Error('Invalid price');
       subtotalCents += lineCents;
@@ -799,15 +829,8 @@ app.post('/api/kiosk/orders', async (req, res) => {
     const taxCents = Math.round(subtotalCents * 0.0825);
     const appliedDiscountCents = Math.min(rawDiscountCents, subtotalCents + taxCents);
     const totalCents = Math.max(0, subtotalCents + taxCents - appliedDiscountCents + tipCents);
-    const drinkInventoryNeeds = { mediumCups: 0, largeCups: 0, lids: 0 };
-    for (const line of lines) {
-      if (line.size) {
-        drinkInventoryNeeds.lids += line.quantity;
-        if (line.size === 'M') drinkInventoryNeeds.mediumCups += line.quantity;
-        if (line.size === 'L') drinkInventoryNeeds.largeCups += line.quantity;
-      }
-    }
-    await deductDrinkInventory(client, drinkInventoryNeeds);
+    addOrderPackagingNeeds(inventoryNeeds, drinkCount);
+    await deductInventory(client, inventoryNeeds);
 
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i], last = i === lines.length - 1;
@@ -815,8 +838,7 @@ app.post('/api/kiosk/orders', async (req, res) => {
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
         [orderId, line.lineSubtotal, '000-000-0000', payType, new Date(), line.drinkName, line.toppingName, line.quantity, line.size, last ? tipCents / 100 : null, last ? taxCents / 100 : null, last ? totalCents / 100 : null, 'customer-kiosk', line.temperature, line.iceLevel, line.sweetnessLevel]);
     }
-    await client.query('COMMIT');
-    res.status(201).json({
+    const responseBody = {
       success: true,
       orderId,
       items: lines,
@@ -825,7 +847,10 @@ app.post('/api/kiosk/orders', async (req, res) => {
       discountAmount: appliedDiscountCents / 100,
       tip: tipCents / 100,
       total: totalCents / 100
-    });
+    };
+    await saveOrderRequest(client, requestIdentity, 201, responseBody);
+    await client.query('COMMIT');
+    res.status(201).json(responseBody);
   } catch (error) {
     if (client) await client.query('ROLLBACK');
     console.error('Kiosk order error:', error);
@@ -946,6 +971,11 @@ app.get(/.*/, (_request, response) => {
 });
 
 (async () => {
+  try {
+    await ensureOrderIdempotencyTable();
+  } catch (err) {
+    console.error('Order idempotency table setup failed:', err.message);
+  }
   try {
     await ensureRewardsTable();
   } catch (err) {

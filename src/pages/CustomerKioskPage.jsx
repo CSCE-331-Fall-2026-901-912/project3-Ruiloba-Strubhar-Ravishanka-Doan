@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import KioskDrinkMenu from '../components/KioskDrinkMenu.jsx';
 import WeatherRecommendations from '../components/WeatherRecommendations.jsx';
 import useKioskOrder from '../hooks/useKioskOrder.js';
@@ -41,6 +41,7 @@ sanitizeStoredKioskOrder();
 
 export default function CustomerKioskPage({ isHighContrast, setIsHighContrast, fontScale = 1, setFontScale }) {
   const order = useKioskOrder();
+  const orderRequestRef = useRef(null);
   const {
     user,
     points,
@@ -239,25 +240,33 @@ export default function CustomerKioskPage({ isHighContrast, setIsHighContrast, f
     try {
       const earnedPoints = user ? calculateEarnedPoints(order.items) : 0;
       const spentPoints = user ? usedPoints : 0;
+      const requestBody = {
+        tip,
+        payType,
+        discountAmount,
+        rewardsMemberEmail: user?.email ?? null,
+        pointsSpent: spentPoints,
+        pointsEarned: earnedPoints,
+        items: order.items.map(item => ({
+          drinkId: item.drinkId,
+          toppingIds: item.toppingIds,
+          size: item.size,
+          quantity: item.quantity,
+          temperature: item.temperature, iceLevel: item.iceLevel, sweetnessLevel: item.sweetnessLevel,
+        })),
+      };
+      const serializedBody = JSON.stringify(requestBody);
+      if (!orderRequestRef.current || orderRequestRef.current.body !== serializedBody) {
+        orderRequestRef.current = { body: serializedBody, key: globalThis.crypto.randomUUID() };
+      }
 
       const response = await fetch('/api/kiosk/orders', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          tip,
-          payType,
-          discountAmount,
-          rewardsMemberEmail: user?.email ?? null,
-          pointsSpent: spentPoints,
-          pointsEarned: earnedPoints,
-          items: order.items.map(item => ({
-            drinkId: item.drinkId,
-            toppingIds: item.toppingIds,
-            size: item.size,
-            quantity: item.quantity,
-            temperature: item.temperature, iceLevel: item.iceLevel, sweetnessLevel: item.sweetnessLevel,
-          })),
-        }),
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': orderRequestRef.current.key,
+        },
+        body: serializedBody,
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Could not save order');
@@ -292,6 +301,7 @@ export default function CustomerKioskPage({ isHighContrast, setIsHighContrast, f
       });
       setCheckoutOpen(false);
       setRewardsFeedback('');
+      orderRequestRef.current = null;
       order.clear();
     } catch (err) {
       const errMsg = `Order not confirmed: ${err.message}. Please check before retrying.`;

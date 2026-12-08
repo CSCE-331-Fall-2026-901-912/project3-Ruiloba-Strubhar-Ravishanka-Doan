@@ -42,6 +42,7 @@ const isFoodItem = (item) => String(item?.item_category || "").toLowerCase().tri
 
 export default function CashierPage({ isHighContrast, setIsHighContrast, fontScale = 1, setFontScale }) {
   const order = useOrder();
+  const orderRequestRef = useRef(null);
 
   // Data State
   const [drinksList, setDrinksList] = useState([]);
@@ -229,21 +230,30 @@ export default function CashierPage({ isHighContrast, setIsHighContrast, fontSca
     setPlacingOrder(true);
 
     try {
+      const requestBody = {
+        items: order.items,
+        subtotal: order.subtotal,
+        tax: order.tax,
+        tip: order.tip,
+        total: order.total,
+        payType,
+      };
+      const serializedBody = JSON.stringify(requestBody);
+      if (!orderRequestRef.current || orderRequestRef.current.body !== serializedBody) {
+        orderRequestRef.current = { body: serializedBody, key: globalThis.crypto.randomUUID() };
+      }
       const response = await fetch("/api/orders", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          items: order.items,
-          subtotal: order.subtotal,
-          tax: order.tax,
-          tip: order.tip,
-          total: order.total,
-          payType,
-        }),
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": orderRequestRef.current.key,
+        },
+        body: serializedBody,
       });
 
       if (response.ok) {
         setMessage(`Order placed successfully! ${order.count} ${order.count === 1 ? "drink is" : "drinks are"} on the way.`);
+        orderRequestRef.current = null;
         order.clear();
         setPayType("");
 
